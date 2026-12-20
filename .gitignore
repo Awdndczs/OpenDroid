@@ -1,0 +1,7 @@
+build/
+app/build/apk711/
+app/jniLibs/**/*.so
+*.apk
+*.keystore
+__pycache__/
+*.pyc
