@@ -12,7 +12,7 @@ import java.net.URISyntaxException;
  */
 final class UpdateSite {
     // Modified for OpenDroid: the releases of this fork are where the update check looks now.
-    static final String REPO = "hysrhysr/OpenDroid";
+    static final String REPO = "Awdndczs/OpenDroid";
     static final String BETA_TAG = "beta";  // the pre-release apk.yml keeps at the latest beta build
     private static final String SITE = "https://github.com/" + REPO;
 
