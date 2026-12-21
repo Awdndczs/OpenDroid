@@ -1,6 +1,6 @@
 # 修改声明 / NOTICE
 
-本仓库是 iDroid v0.11.0（https://github.com/tiann/iDroid ，GPL-3.0-or-later）的分支。
+本仓库是 iDroid v0.11.0（https://github.com/tiann/iDroid ，GPL-3.0-or-later）的二创作品。
 下面的文件由 OpenDroid 修改，改动日期 2026-12，每个文件头部也有一行 `Modified for OpenDroid, 2026-12` 的声明。
 
 ## 内核（kernel/）

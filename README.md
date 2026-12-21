@@ -2,7 +2,7 @@
 
 在安卓上跑未修改的 iOS 系统，一个普通 App，不刷机、不 root、不做 CPU 模拟。
 
-这个仓库是 [iDroid](https://github.com/tiann/iDroid) v0.11.0 的分支，主线的改动集中在 **iOS 18 支持**上。
+这是 [iDroid](https://github.com/tiann/iDroid) v0.11.0 的二创作品，目标是让更多 iPhone 能用上 iDroid。当前的改动集中在 **iOS 18 支持**上。
 
 - 显示名：OpenDroid
 - 包名：`dev.idroid.open`（namespace `dev.idroid.panel`，沿用上游的 Java 包名）
