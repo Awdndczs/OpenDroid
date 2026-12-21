@@ -4,6 +4,8 @@
 
 这是 [iDroid](https://github.com/tiann/iDroid) v0.11.0 的二创作品，目标是让更多 iPhone 能用上 iDroid。当前的改动集中在 **iOS 18 支持**上。
 
+周一到周五基本上是断更的，因为学业繁重。
+
 - 显示名：OpenDroid
 - 包名：`dev.idroid.open`（namespace `dev.idroid.panel`，沿用上游的 Java 包名）
 - 许可证：GNU GPL v3 或更新版本（见 `LICENSE`、`NOTICE.md`）
