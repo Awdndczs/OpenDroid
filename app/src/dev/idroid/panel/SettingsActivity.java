@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Modified for OpenDroid, 2026-12 (see NOTICE.md).
-
 
 package dev.idroid.panel;
 
@@ -12,6 +10,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
@@ -29,6 +28,9 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -203,7 +205,6 @@ public final class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(ui.bg);
-        root.setFitsSystemWindows(true);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -250,6 +251,7 @@ public final class SettingsActivity extends Activity {
         ui.column(body);
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
+        drawBehindBars(root, bar, body);
 
         if (saved != null) {
             page = Page.valueOf(saved.getString("page", Page.MAIN.name()));
@@ -259,6 +261,72 @@ public final class SettingsActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33) takeBack();
         render();
+    }
+
+    /**
+     * 沉浸：窗口不再为系统栏让位，底色一直画到状态栏和导航栏底下。
+     *
+     * <p>标题栏让出状态栏的高度，所以它仍旧从状态栏下面开始；滚动区只在末尾留出导航栏的高度，
+     * 列表因此能滚到导航栏、手势条底下，最后一行不会被挡住。系统栏本身是透明的，图标颜色跟着
+     * 主题走：深色底白图标，浅色底黑图标。
+     */
+    private void drawBehindBars(LinearLayout root, LinearLayout bar, LinearLayout body) {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        // 图标要跟底色反着来：底色暗就用亮图标。
+        int bg = ui.bg;
+        boolean dark = (299 * ((bg >> 16) & 0xFF) + 587 * ((bg >> 8) & 0xFF) + 114 * (bg & 0xFF)) / 1000 < 128;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(dark ? 0 : light, light);
+            }
+        } else {
+            int flags = w.getDecorView().getSystemUiVisibility();
+            if (Build.VERSION.SDK_INT >= 26 && !dark) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            } else {
+                flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+            w.getDecorView().setSystemUiVisibility(flags);
+        }
+
+        final int barLeft = bar.getPaddingLeft(), barTop = bar.getPaddingTop();
+        final int barRight = bar.getPaddingRight(), barBottom = bar.getPaddingBottom();
+        final int bodyLeft = body.getPaddingLeft(), bodyTop = body.getPaddingTop();
+        final int bodyRight = body.getPaddingRight(), bodyBottom = body.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int left, top, right, bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                // 忽略可见性：三键栏瞬时唤出时内容不会重排，底部的余量得一直在。
+                Insets status = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars());
+                Insets nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
+                Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
+                left = Math.max(nav.left, cutout.left);
+                top = Math.max(status.top, cutout.top);
+                right = Math.max(nav.right, cutout.right);
+                bottom = Math.max(nav.bottom, cutout.bottom);
+            } else {
+                left = insets.getStableInsetLeft();
+                top = insets.getStableInsetTop();
+                right = insets.getStableInsetRight();
+                bottom = insets.getStableInsetBottom();
+            }
+            bar.setPadding(barLeft + left, barTop + top, barRight + right, barBottom);
+            body.setPadding(bodyLeft, bodyTop, bodyRight, bodyBottom + bottom);
+            return insets;
+        });
+        root.requestApplyInsets();
     }
 
     @Override
