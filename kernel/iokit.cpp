@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Modified for OpenDroid, 2026-12 (see NOTICE.md).
-
 
 #include "identity.h"
 #include "iokit.h"
@@ -86,6 +84,28 @@ void init_panel_power() {
 }
 
 namespace {
+
+// How many swaps 18 has begun, and the one watchdog that says so where none came: a panel
+// that is powered and never given a frame has nothing else in the log to point at.
+std::atomic<uint32_t> g_swaps_18{0};
+std::atomic<bool> g_watch_18{false};
+
+void watch_first_swap() {
+  if (g_watch_18.exchange(true)) return;
+  std::thread([] {
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::seconds(20)) {
+      if (g_swaps_18.load(std::memory_order_relaxed)) {
+        logf("ikernel: 18: the first swap came %lld ms after the panel was powered",
+             static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                 std::chrono::steady_clock::now() - start).count()));
+        return;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    logf("ikernel: 18: 20 s after the panel was powered, no swap has begun");
+  }).detach();
+}
 
 // Whether this process has met `key` before: for a diagnostic that says the same thing each
 // time it is asked. (No lock: a fork may come at any moment. With no room left: no.)
@@ -5687,6 +5707,21 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                  inband.size(), scalar_out, inband_out);
           }
         }
+        if (kIOS18) {
+          // 18 alone: the calls a display link makes more than once, counted, so a log tells
+          // a link that keeps asking from one that stopped. First few, then one a minute.
+          switch (selector) {
+            case 4: case 5: case 12: case 25: case 50: case 72: case 73: case 74: {
+              static std::atomic<uint32_t> calls[512];
+              uint32_t n = ++calls[selector & 511];
+              if (n <= 8 || n % 60 == 0)
+                logf("ikernel: 18: IOMFB %u call %u (scalars %zu, in %zu, out %u/%u)", selector, n,
+                     scalars.size(), inband.size(), scalar_out, inband_out);
+              break;
+            }
+            default: break;
+          }
+        }
         // The panel geometry (CLI --panel override or identity::get()). Everything else answers
         // success with zeros.
         if (selector == 8 && scalar_out >= 2) {  // GetDisplaySize
@@ -5703,6 +5738,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           const bool on = scalars[0] != 0;
           g_panel_on->store(on, std::memory_order_release);
           logf("ikernel: disp0 power %s", on ? "on" : "off");
+          if (kIOS18 && on) watch_first_swap();
           hostlink::power(on);
           if (!on) {
             swaps_blank();
@@ -5745,6 +5781,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         } else if (selector == 4 && scalar_out >= 1) {  // SwapBegin -> swap id
           static uint32_t swap_id = 0;
           oscal[0] = ++swap_id;
+          if (kIOS18) g_swaps_18.fetch_add(1, std::memory_order_relaxed);
           // A display that is created but never given a frame is a black screen with nothing
           // in the log to say who stopped: name the first swap, then one a second or so
           // apart, so a boot that draws at all cannot be mistaken for one that never did.
