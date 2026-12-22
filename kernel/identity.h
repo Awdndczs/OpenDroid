@@ -29,9 +29,11 @@ unsigned display_scale();
 const Identity& get();
 // kern.osrelease, from the identity's os_version (a root without one: "27.2.0").
 const char* release();
-// Whether the root is a phone's (the firmware iDroid was made for), a watch's, or a Mac's.
+// Whether the root is a phone's (the firmware iDroid was made for), a watch's, an Apple TV's, or a Mac's.
 bool phone();
 bool watch();
+bool homeview();
+bool tv();  // tvOS family, including HomeView
 bool mac();
 // Whether the root's system is iOS, a phone's or an iPad's (iPadOS): what the two have in
 // common and a watch's has not (launchd's personas).
