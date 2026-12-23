@@ -25,7 +25,7 @@
    "@id": "https://idroid.run/#app",
    "name": "iDroid",
    "url": "https://idroid.run/",
-   "description": "iDroid runs an unmodified iOS system natively on an arm64 Android phone, inside an ordinary app: no flashing, no root and no CPU emulation. It also runs iPadOS and, as experiments, macOS and watchOS; the beta builds add tvOS and HomeView Software. A small program, ikernel, stands in for Apple's XNU kernel.",
+   "description": "iDroid runs an unmodified iOS system natively on an arm64 Android phone, inside an ordinary app: no flashing, no root and no CPU emulation. It also runs iPadOS and, as experiments, macOS, watchOS, tvOS and HomeView Software. A small program, ikernel, stands in for Apple's XNU kernel.",
    "applicationCategory": "UtilitiesApplication",
    "operatingSystem": "Android 11 or later",
    "softwareVersion": "{{version}}",
@@ -73,7 +73,9 @@
 }
 </script>
 <link rel="stylesheet" href="/phone.css">
+<link rel="stylesheet" href="/demos.css">
 <script src="/phone.js" defer></script>
+<script src="/demos.js" defer></script>
 <script src="/systems.js" defer></script>
 </head>
 <body>
@@ -133,17 +135,15 @@
         <div class="phone" role="group" aria-label="A demo of iOS inside iDroid">
           <div class="screen"><img src="/idroid-boot.svg" alt=""></div>
         </div>
-        <!-- The other systems' devices, as outlines with a sketch of each: the project's own drawing. -->
-        <div class="device" aria-hidden="true">
-          <svg data-for="ipados" viewBox="0 0 280 420"><g class="f"><rect x="34" y="40" width="100" height="70" rx="14"/><rect x="146" y="40" width="100" height="70" rx="14"/><rect x="34" y="138" width="38" height="38" rx="10"/><rect x="92" y="138" width="38" height="38" rx="10"/><rect x="150" y="138" width="38" height="38" rx="10"/><rect x="208" y="138" width="38" height="38" rx="10"/><rect x="34" y="204" width="38" height="38" rx="10"/><rect x="92" y="204" width="38" height="38" rx="10"/><rect x="150" y="204" width="38" height="38" rx="10"/><rect x="208" y="204" width="38" height="38" rx="10"/></g><rect class="p" x="50" y="350" width="180" height="50" rx="18"/><g class="g"><rect x="62" y="360" width="30" height="30" rx="8"/><rect x="104" y="360" width="30" height="30" rx="8"/><rect x="146" y="360" width="30" height="30" rx="8"/><rect x="188" y="360" width="30" height="30" rx="8"/></g></svg>
-          <svg data-for="macos" viewBox="0 0 304 189"><path class="p" d="M0 0h304v13H0z"/><rect class="p" x="42" y="30" width="176" height="106" rx="8"/><g class="g"><circle cx="53" cy="41" r="3"/><circle cx="63" cy="41" r="3"/><circle cx="73" cy="41" r="3"/></g><g class="f"><rect x="50" y="54" width="42" height="74" rx="4"/><rect x="102" y="58" width="104" height="8" rx="4"/><rect x="102" y="76" width="80" height="8" rx="4"/><rect x="102" y="94" width="94" height="8" rx="4"/></g><rect class="p" x="72" y="156" width="160" height="25" rx="8"/><g class="g"><rect x="80" y="161" width="15" height="15" rx="4"/><rect x="101" y="161" width="15" height="15" rx="4"/><rect x="122" y="161" width="15" height="15" rx="4"/><rect x="143" y="161" width="15" height="15" rx="4"/><rect x="164" y="161" width="15" height="15" rx="4"/><rect x="185" y="161" width="15" height="15" rx="4"/><rect x="206" y="161" width="15" height="15" rx="4"/></g></svg>
-          <svg data-for="watchos" viewBox="0 0 184 224"><circle class="r" cx="92" cy="112" r="72" pathLength="60" stroke-dasharray="1 4"/><path class="h" d="M92 112 60 84M92 112l34-44"/><circle class="g" cx="92" cy="112" r="6"/><g class="f"><circle cx="28" cy="30" r="13"/><circle cx="156" cy="30" r="13"/><circle cx="28" cy="194" r="13"/><circle cx="156" cy="194" r="13"/></g></svg>
-          <svg data-for="tvos" viewBox="0 0 308 172"><rect class="p" x="16" y="14" width="276" height="66" rx="8"/><g class="f"><rect x="84" y="98" width="60" height="34" rx="6"/><rect x="154" y="98" width="60" height="34" rx="6"/><rect x="224" y="98" width="60" height="34" rx="6"/><rect x="16" y="146" width="60" height="26" rx="6"/><rect x="84" y="146" width="60" height="26" rx="6"/><rect x="154" y="146" width="60" height="26" rx="6"/><rect x="224" y="146" width="60" height="26" rx="6"/></g><rect class="g" x="11" y="94" width="67" height="41" rx="8"/></svg>
-          <svg data-for="homeview" viewBox="0 0 250 250"><circle class="r" cx="82" cy="86" r="48" pathLength="60" stroke-dasharray="1 4"/><path class="h" d="M82 86V56M82 86l20 12"/><g class="f"><rect x="150" y="38" width="76" height="42" rx="12"/><rect x="150" y="92" width="76" height="42" rx="12"/></g><g class="g"><rect x="34" y="166" width="38" height="38" rx="11"/></g><g class="f"><rect x="84" y="166" width="38" height="38" rx="11"/><rect x="134" y="166" width="38" height="38" rx="11"/><rect x="184" y="166" width="38" height="38" rx="11"/></g></svg>
-        </div>
+        <!-- The other systems' devices, each with a small demo (demos.js): the project's own drawing. -->
+        <div class="device"><div class="glass"></div><button class="crown" type="button" tabindex="-1" aria-label="Digital Crown" data-zh-aria-label="数码表冠"></button></div>
       </div>
       <div class="notes">
-      <p class="demo-note drawn" hidden><span class="en">A sketch of the device. The demo you can touch is iOS: choose iOS to go back to it.</span><span class="zh">这是设备示意图。可以操作的演示只有 iOS，选 iOS 就能回到演示。</span></p>
+      <p class="demo-note" data-for="ipados" hidden><span class="en">A small demo of iPadOS: tap an app to open it, and the bar at the bottom to go home.</span><span class="zh">iPadOS 的小演示：点图标打开 App，点底部的横条回到主屏幕。</span></p>
+      <p class="demo-note" data-for="macos" hidden><span class="en">A small demo of macOS: move the windows, close them, open others from the Dock.</span><span class="zh">macOS 的小演示：窗口可以拖动、关闭，也可以从程序坞打开别的。</span></p>
+      <p class="demo-note" data-for="watchos" hidden><span class="en">A small demo of watchOS: tap the face or the crown for the apps, the crown again to go back.</span><span class="zh">watchOS 的小演示：点表盘或表冠进入 App 列表，再点表冠返回。</span></p>
+      <p class="demo-note" data-for="tvos" hidden><span class="en">A small demo of tvOS: swipe or tap to move, tap the chosen one to open it, and tap again to go back.</span><span class="zh">tvOS 的小演示：滑动或轻点来移动，再点一下选中的就能打开，打开后轻点返回。</span></p>
+      <p class="demo-note" data-for="homeview" hidden><span class="en">A small demo of HomeView: tap the clock for the apps, and the bar at the bottom to go back.</span><span class="zh">HomeView 的小演示：点时钟进入应用列表，点底部的横条返回。</span></p>
       <p class="demo-note">
         <span class="en">iDroid's boot animation, then iOS. Tap and swipe the phone, try its side buttons: it's a demo of what the app gives you.</span>
         <span class="zh">先是 iDroid 的开机动画，然后是 iOS。点一点、滑一滑，按按侧边的按键：这是演示，真正的 iOS 在 App 里。</span>
@@ -227,7 +227,7 @@
       <div class="sys reveal" id="tvos">
         <div class="syshead">
           <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="9" width="40" height="25" rx="2.5"/><path d="M17 40h14"/></svg>
-          <span class="state "><span class="en">Experiment · beta builds</span><span class="zh">实验性 · 测试版</span></span>
+          <span class="state "><span class="en">Experiment</span><span class="zh">实验性</span></span>
         </div>
         <h3><a href="/systems/#tvos">tvOS 27.3</a></h3>
         <div class="tag">Apple TV 4K</div>
@@ -237,7 +237,7 @@
       <div class="sys reveal" id="homeview">
         <div class="syshead">
           <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="5" width="30" height="30" rx="5"/><path d="M15 42h18l-3-7H18z"/></svg>
-          <span class="state "><span class="en">Experiment · beta builds</span><span class="zh">实验性 · 测试版</span></span>
+          <span class="state "><span class="en">Experiment</span><span class="zh">实验性</span></span>
         </div>
         <h3><a href="/systems/#homeview">HomeView Software 27.3</a></h3>
         <div class="tag">Apple HomeView</div>
@@ -245,7 +245,7 @@
         <div class="facts"><span class="en">7.4 GB download · 29 GB free</span><span class="zh">下载 7.4 GB · 需 29 GB 可用空间</span></div>
       </div>
     </div>
-    <p class="fine reveal"><span class="en">iOS is the furthest along. In an experiment, expect system services and apps that do not run yet. tvOS and HomeView are in the <a href="https://github.com/tiann/iDroid/releases/tag/beta">beta builds</a> now, and in the next release.</span><span class="zh">其中 iOS 最成熟。实验性的系统里，会有系统服务和 App 还不能运行。tvOS 和 HomeView 目前在<a href="https://github.com/tiann/iDroid/releases/tag/beta">测试版</a>中提供，下一个正式版会包含。</span></p>
+    <p class="fine reveal"><span class="en">iOS is the furthest along. In an experiment, expect system services and apps that do not run yet.</span><span class="zh">其中 iOS 最成熟。实验性的系统里，会有系统服务和 App 还不能运行。</span></p>
   </div>
 </section>
 
@@ -430,7 +430,7 @@
           <li><span class="en">This list is about iOS. iPadOS is supported too; <a href="#systems">the other systems</a> are experiments.</span><span class="zh">以上说的是 iOS。iPadOS 也受支持；<a href="#systems">其他系统</a>还是实验性的。</span></li>
         </ul>
         <p style="margin: 14px 0 0"><a href="/devices/"><span class="en">All requirements, GPUs and tested phones</span><span class="zh">完整的设备要求、GPU 和已测试的手机</span> →</a></p>
-        <p style="margin: 14px 0 0"><span class="en">iDroid is a work in progress: expect rough edges, things that don't work yet, and changes. This page describes version 0.11 (December 19, 2026), and the beta builds where it says so; the <a href="https://github.com/tiann/iDroid/releases">release notes</a> say what changed since.</span><span class="zh">iDroid 还在开发中：会有粗糙的地方、还不能用的功能，也会经常变化。本页内容对应 0.11 版（2026 年 12 月 19 日），注明测试版的除外；之后的变化见<a href="https://github.com/tiann/iDroid/releases">发布说明</a>。</span></p>
+        <p style="margin: 14px 0 0"><span class="en">iDroid is a work in progress: expect rough edges, things that don't work yet, and changes. This page describes version 0.12; the <a href="https://github.com/tiann/iDroid/releases">release notes</a> say what changed since.</span><span class="zh">iDroid 还在开发中：会有粗糙的地方、还不能用的功能，也会经常变化。本页内容对应 0.12 版；之后的变化见<a href="https://github.com/tiann/iDroid/releases">发布说明</a>。</span></p>
       </div>
     </div>
   </div>
@@ -451,7 +451,7 @@
       </details>
       <details>
         <summary><span class="en">Which systems can iDroid run besides iOS?</span><span class="zh">除了 iOS，iDroid 还能运行哪些系统？</span></summary>
-        <p><span class="en">iPadOS, and as experiments macOS and watchOS; the beta builds add tvOS and HomeView Software. Choose one in the setup guide and add others in Settings → Device. Each has its own apps and data, and one runs at a time. <a href="/systems/">Versions, downloads and storage</a>.</span><span class="zh">还有 iPadOS，以及实验性的 macOS 和 watchOS；测试版还有 tvOS 和 HomeView Software。在设置向导里选一个，其他的可以在 设置 → 设备 中添加。每个系统有自己的应用和数据，一次运行一个。<a href="/systems/">各系统的版本、下载量和存储要求</a>。</span></p>
+        <p><span class="en">iPadOS, and as experiments macOS, watchOS, tvOS and HomeView Software. Choose one in the setup guide and add others in Settings → Device. Each has its own apps and data, and one runs at a time. <a href="/systems/">Versions, downloads and storage</a>.</span><span class="zh">还有 iPadOS，以及实验性的 macOS、watchOS、tvOS 和 HomeView Software。在设置向导里选一个，其他的可以在 设置 → 设备 中添加。每个系统有自己的应用和数据，一次运行一个。<a href="/systems/">各系统的版本、下载量和存储要求</a>。</span></p>
       </details>
       <details>
         <summary><span class="en">Does iDroid include Apple's software?</span><span class="zh">iDroid 里包含 Apple 的软件吗？</span></summary>

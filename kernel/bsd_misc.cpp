@@ -167,8 +167,8 @@ PersonaTable* personas() {
     // What a set-up device has before anything asks: the mobile user's personal persona
     // (every process runs in it here) and the system proxy persona launchd looks up.
     shm::Hold h(g_personas->lock);
-    // HomeViewOS (probe): its processes answer PIDINFO/GET with the kernel's system persona,
-    // and the guest's usermanagerd registers nothing under that id, so a lookup ended in ESRCH.
+    // HomeViewOS: its processes answer PIDINFO/GET with the kernel's system persona, and the
+    // guest's usermanagerd registers nothing under that id, so a lookup ended in ESRCH.
     if (g_personas->n == 0 && identity::homeview()) {
       persona_fill(g_personas->info[0], kSystemPersona, 4 /*PERSONA_SYSTEM*/, 0, "system");
       g_personas->n = 1;
@@ -233,8 +233,8 @@ Sys fileport_makefd(uint32_t name) {
 
 Sys persona_call_impl(const uint64_t* a);
 
-// Probe: name every operation, the process it is about and the answer, so a guest that gives
-// up on personas says which one it asked for and what it got.
+// Name every operation, the process it is about and the answer, so a guest that gives up on
+// personas says which one it asked for and what it got.
 Sys persona_call(const uint64_t* a) {
   Sys r = persona_call_impl(a);
   static std::atomic<uint32_t> calls{0};
