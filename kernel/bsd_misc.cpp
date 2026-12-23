@@ -167,6 +167,12 @@ PersonaTable* personas() {
     // What a set-up device has before anything asks: the mobile user's personal persona
     // (every process runs in it here) and the system proxy persona launchd looks up.
     shm::Hold h(g_personas->lock);
+    // HomeViewOS (probe): its processes answer PIDINFO/GET with the kernel's system persona,
+    // and the guest's usermanagerd registers nothing under that id, so a lookup ended in ESRCH.
+    if (g_personas->n == 0 && identity::homeview()) {
+      persona_fill(g_personas->info[0], kSystemPersona, 4 /*PERSONA_SYSTEM*/, 0, "system");
+      g_personas->n = 1;
+    }
     // tvOS usermanagerd registers all personas itself, including the system one.
     if (g_personas->n == 0 && !identity::tv()) {
       // usermanagerd derives uid 501's personal persona unique string as this UUID and skips
@@ -225,7 +231,26 @@ Sys fileport_makefd(uint32_t name) {
   return Sys::ok(static_cast<uint64_t>(fd));
 }
 
+Sys persona_call_impl(const uint64_t* a);
+
+// Probe: name every operation, the process it is about and the answer, so a guest that gives
+// up on personas says which one it asked for and what it got.
 Sys persona_call(const uint64_t* a) {
+  Sys r = persona_call_impl(a);
+  static std::atomic<uint32_t> calls{0};
+  const uint32_t n = calls.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (n > 120 && n % 60 != 0) return r;
+  const uint32_t op = static_cast<uint32_t>(a[0]);
+  int32_t about = proc::self_pid();
+  if (op == 6 && a[3] && !copy_in(&about, a[3], 4)) about = -1;
+  if (op == 10 && a[3] && !copy_in(&about, a[3] + 20, 4)) about = -1;
+  const uint32_t persona = proc::persona_of_pid(about < 0 ? proc::self_pid() : about);
+  logf("ikernel: persona op %u pid %d in %u -> %s %d (call %u)", op, about, persona,
+       r.err ? "err" : "ok", r.err, n);
+  return r;
+}
+
+Sys persona_call_impl(const uint64_t* a) {
   // persona(operation, flags, kpersona_info* info, uid_t* id, size_t* idlen, char* path)
   uint32_t op = static_cast<uint32_t>(a[0]);
   PersonaTable* t = personas();
