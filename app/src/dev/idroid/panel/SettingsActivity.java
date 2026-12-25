@@ -3921,11 +3921,14 @@ public final class SettingsActivity extends Activity {
             for (int i = 0; i < 3; i++) if (x[i] != y[i]) return Integer.compare(y[i], x[i]);
             return 0;
         });
-        String[] labels = new String[versions.size()];
-        for (int i = 0; i < versions.size(); i++) labels[i] = versions.get(i).label();
+        java.util.List<VersionRow> rows = new java.util.ArrayList<>();
+        for (Ipsw.Entry e : versions) {
+            VersionRow n = note(model, e.version);
+            rows.add(new VersionRow(e.label(), n == null ? null : n.note, n == null ? 0 : n.color));
+        }
         new AlertDialog.Builder(this)
                 .setTitle(model)
-                .setItems(labels, (d, which) -> {
+                .setAdapter(new VersionAdapter(rows), (d, which) -> {
                     Ipsw.Entry e = versions.get(which);
                     Device.selectPhone(getApplicationContext(), model, e.version, e.build, e.bytes, e.url);
                     Toast.makeText(this,
@@ -3935,5 +3938,82 @@ public final class SettingsActivity extends Activity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /**
+     * What a model's firmware does here, as the picker says it: the text, and the colour that
+     * says whether it works (white), is untested or partly broken (yellow), or does not work
+     * yet (red). Null where nothing is known.
+     */
+    private VersionRow note(String model, String version) {
+        if ("27.2.1".equals(version)) {
+            switch (model) {
+                case "iPhone14,3":  // 13 Pro Max
+                    return new VersionRow(null, getString(R.string.iphone_note_touch), ui.warn);
+                case "iPhone14,8":  // 14 Plus
+                case "iPhone15,2":  // 14 Pro
+                    return new VersionRow(null, getString(R.string.iphone_note_untested), ui.warn);
+                case "iPhone14,7":  // 14
+                case "iPhone15,3":  // 14 Pro Max
+                    return new VersionRow(null, getString(R.string.iphone_note_tested), ui.textPrimary);
+                default:
+                    return null;  // the SE's 27.2.1: no verdict to give
+            }
+        }
+        if ("18.6.1".equals(version))
+            return "iPhone14,6".equals(model)
+                    ? new VersionRow(null, getString(R.string.iphone_note_se3_fixing), ui.warn)
+                    : new VersionRow(null, getString(R.string.iphone_note_unsupported), ui.error);
+        if ("26.5".equals(version) || "27.3".equals(version))
+            return new VersionRow(null, getString(R.string.iphone_note_unsupported), ui.error);
+        return null;
+    }
+
+    /** A picked model's list of firmware: the version, and below it what it does here. */
+    private static final class VersionRow {
+        final String label;
+        final String note;
+        final int color;
+
+        VersionRow(String label, String note, int color) {
+            this.label = label;
+            this.note = note;
+            this.color = color;
+        }
+    }
+
+    private final class VersionAdapter extends android.widget.BaseAdapter {
+        private final java.util.List<VersionRow> rows;
+
+        VersionAdapter(java.util.List<VersionRow> rows) {
+            this.rows = rows;
+        }
+
+        @Override public int getCount() { return rows.size(); }
+        @Override public Object getItem(int i) { return rows.get(i); }
+        @Override public long getItemId(int i) { return i; }
+
+        @Override public View getView(int i, View recycle, ViewGroup parent) {
+            LinearLayout row = new LinearLayout(SettingsActivity.this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(20), dp(10), dp(20), dp(10));
+            TypedValue ripple = new TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+            row.setBackgroundResource(ripple.resourceId);
+            VersionRow r = rows.get(i);
+            TextView title = new TextView(SettingsActivity.this);
+            title.setText(r.label);
+            title.setTextSize(16);
+            title.setTextColor(ui.textPrimary);
+            row.addView(title);
+            if (r.note != null) {
+                TextView note = new TextView(SettingsActivity.this);
+                note.setText(r.note);
+                note.setTextSize(13);
+                note.setTextColor(r.color);
+                row.addView(note);
+            }
+            return row;
+        }
     }
 }

@@ -437,5 +437,10 @@
     <string name="settings_iphone_model_detail">iPhone X 到 18 全系，任意固件</string>
     <string name="settings_iphone_no_firmware"> · 无固件</string>
     <string name="settings_iphone_switch">已切到 %1$s</string>
+    <string name="iphone_note_unsupported">暂未适配</string>
+    <string name="iphone_note_se3_fixing">正在修复，暂时无法使用</string>
+    <string name="iphone_note_touch">触控失效</string>
+    <string name="iphone_note_untested">未经测试，理论可用</string>
+    <string name="iphone_note_tested">已测试，可用</string>
     <string name="home_key">主屏幕键</string>
 </resources>

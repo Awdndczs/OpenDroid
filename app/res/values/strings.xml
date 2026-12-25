@@ -443,5 +443,10 @@
     <string name="settings_iphone_model_detail">iPhone X to the 18 series, any firmware</string>
     <string name="settings_iphone_no_firmware"> · no firmware</string>
     <string name="settings_iphone_switch">Now %1$s</string>
+    <string name="iphone_note_unsupported">Not supported yet</string>
+    <string name="iphone_note_se3_fixing">Being fixed: not usable yet</string>
+    <string name="iphone_note_touch">Touch does not work</string>
+    <string name="iphone_note_untested">Untested: should work</string>
+    <string name="iphone_note_tested">Tested: works</string>
     <string name="home_key">Home</string>
 </resources>
