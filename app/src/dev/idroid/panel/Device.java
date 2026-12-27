@@ -207,12 +207,31 @@ enum Device {
         return null;
     }
 
-    /** Where this device's root, firmware and logs are. */
-    File home(Context c) {
+    /** The directory this kind used before there could be more than one install of it. */
+    String subdirectory() {
+        return subdirectory;
+    }
+
+    private File legacyHome(Context c) {
         if (subdirectory == null) return c.getFilesDir();
         File d = new File(c.getFilesDir(), subdirectory);
         d.mkdirs();
         return d;
+    }
+
+    /**
+     * Where this device's root, firmware and logs are. With several installs of a kind (two
+     * iPhones), the active one's own directory answers; the others keep files/pad/ and so on,
+     * which is what a socket beside another device's root means.
+     */
+    File home(Context c) {
+        Instances.Instance active = Instances.active(c);
+        if (active != null && active.is(this)) return Instances.home(c, active);
+        // Not the running kind: a socket beside the newest install of it is the same socket
+        // the watch, the pad's clipboard and the phone's install jobs mean.
+        Instances.Instance other = Instances.forKind(c, this);
+        if (other != null) return Instances.home(c, other);
+        return legacyHome(c);
     }
 
     /**
@@ -223,9 +242,14 @@ enum Device {
         return new Device[] {PHONE, PAD, MAC, WATCH, TV, HOMEVIEW};
     }
 
-    /** Whether this device's firmware is installed (Kernel.hasFirmware, for any device; makes no directory). */
+    /** Whether this device's firmware is installed, in any of its installs (makes no directory). */
     boolean installed(Context c) {
-        File home = subdirectory == null ? c.getFilesDir() : new File(c.getFilesDir(), subdirectory);
+        return Instances.anyInstalled(c, this);
+    }
+
+    /** Whether an install of this kind is running from that directory. */
+    boolean installedAt(Context c, String dir) {
+        File home = dir == null || dir.isEmpty() ? c.getFilesDir() : new File(c.getFilesDir(), dir);
         return new File(home, "root/sbin/launchd").exists();
     }
 
@@ -440,14 +464,122 @@ enum Device {
         return new File(c.getFilesDir(), "device");
     }
 
-    /** The device the app is now. */
+    /** The device the app is now: the active install's kind, with its own model and system. */
     static Device current(Context c) {
         if (WatchActivity.companion) return WATCH;
+        Instances.Instance active = Instances.active(c);
+        if (active != null) {
+            applyInstance(active);
+            Device d = Instances.kind(active);
+            current = d;
+            return d;
+        }
         readCustom(c);
         Device d = current;
         if (d != null) return d;
         current = selected(c);
         return current;
+    }
+
+    /** Re-reads the active install: after one is made, chosen or changed on disk. */
+    static void refresh(Context c) {
+        Instances.markApplied(null);
+        current = null;
+        customRead = false;
+        Instances.Instance active = Instances.active(c);
+        if (active != null) applyInstance(active);
+    }
+
+    private static boolean defaults;
+    private static String defModel, defName, defVersion, defBuild, defUrl;
+    private static long defSize;
+    private static String[] defMembers;
+    private static long[] defSizes;
+    private static float defAspect;
+    private static int defPanelWidth, defPanelPpi;
+
+    private static void captureDefaults() {
+        if (defaults) return;
+        defaults = true;
+        defModel = PHONE.model;
+        defName = PHONE.name;
+        defVersion = PHONE.version;
+        defBuild = PHONE.build;
+        defUrl = PHONE.ipswUrl;
+        defSize = PHONE.ipswSize;
+        defMembers = PHONE.members;
+        defSizes = PHONE.sizes;
+        defAspect = PHONE.aspect;
+        defPanelWidth = PHONE.panelWidth;
+        defPanelPpi = PHONE.panelPpi;
+    }
+
+    /** Puts the active install's phone into the device the rest of the app reads. */
+    private static void applyInstance(Instances.Instance a) {
+        if (a == null || Instances.applied(a.id)) return;
+        captureDefaults();
+        Device kind = Instances.kind(a);
+        if (kind == PHONE) {
+            PHONE.model = defModel;
+            PHONE.name = defName;
+            PHONE.version = defVersion;
+            PHONE.build = defBuild;
+            PHONE.ipswUrl = defUrl;
+            PHONE.ipswSize = defSize;
+            PHONE.members = defMembers;
+            PHONE.sizes = defSizes;
+            PHONE.aspect = defAspect;
+            PHONE.panelWidth = defPanelWidth;
+            PHONE.panelHeight = 0;
+            PHONE.panelPpi = defPanelPpi;
+            PHONE.installWeights = null;
+            PHONE.storageNeeded = 50_000_000_000L;
+            PHONE.custom = false;
+
+            if (a.model != null && !a.model.isEmpty()) {
+                PHONE.model = a.model;
+                String[] row = modelRow(a.model);
+                PHONE.name = row != null ? row[1] : a.model;
+                PHONE.custom = true;
+            }
+            if (a.version != null && !a.version.isEmpty()) PHONE.version = a.version;
+            if (a.build != null && !a.build.isEmpty()) PHONE.build = a.build;
+            if (a.url != null && !a.url.isEmpty()) PHONE.ipswUrl = a.url;
+            if (a.bytes > 0) PHONE.ipswSize = a.bytes;
+            if (a.members != null && !a.members.isEmpty()) PHONE.members = a.members.split(";");
+            long[] sizes = parseSizes(a.sizes);
+            if (sizes != null) PHONE.sizes = sizes;
+            int[] geom = parsePanel(a.panel);
+            if (geom == null) {
+                String[] row = modelRow(PHONE.model);
+                geom = parsePanel(row != null ? row[2] : null);
+            }
+            if (geom != null) {
+                PHONE.panelWidth = geom[0];
+                PHONE.panelHeight = geom[1];
+                PHONE.panelPpi = geom[2];
+                PHONE.aspect = geom[0] / (float) geom[1];
+            }
+        }
+        Instances.markApplied(a.id);
+    }
+
+    private static long[] parseSizes(String text) {
+        if (text == null || text.isEmpty()) return null;
+        String[] parts = text.split(",");
+        long[] out = new long[parts.length];
+        try {
+            for (int i = 0; i < parts.length; i++) out[i] = Long.parseLong(parts[i].trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return out;
+    }
+
+    /** "1125x2001@489" of a model in the table, for the install the picker makes. */
+    static String panelSpec(String model) {
+        String[] row = modelRow(model);
+        return row == null ? "" : row[2];
     }
 
     static Device selected(Context c) {
@@ -461,8 +593,13 @@ enum Device {
         return d;
     }
 
-    /** Makes the app this device from now on; through Kernel.switchTo, which ends the one that runs. */
+    /** Makes the app this device's active install from now on; through Kernel.switchTo. */
     static void select(Context c, Device d) {
+        Instances.Instance install = Instances.forKind(c, d);
+        if (install != null) {
+            Instances.activate(c, install.id);
+            return;
+        }
         try {
             if (d == PHONE) Files.deleteIfExists(choice(c).toPath());
             else Files.write(choice(c).toPath(), d.model.getBytes(StandardCharsets.UTF_8));
@@ -599,8 +736,32 @@ enum Device {
         }
     }
 
-    /** Keeps the members the download's archive gave into files/iphone.txt, for the next boot. */
+    /** Keeps the members the download's archive gave, into the active install, for the next boot. */
     static void saveMembers(Context c) {
+        Instances.Instance active = Instances.active(c);
+        if (active != null && active.is(PHONE)) {
+            if (PHONE.members != null && PHONE.sizes != null) {
+                StringBuilder ms = new StringBuilder();
+                for (int i = 0; i < PHONE.members.length; i++) {
+                    if (i > 0) ms.append(';');
+                    ms.append(PHONE.members[i]);
+                }
+                StringBuilder ss = new StringBuilder();
+                for (int i = 0; i < PHONE.sizes.length; i++) {
+                    if (i > 0) ss.append(',');
+                    ss.append(PHONE.sizes[i]);
+                }
+                active.members = ms.toString();
+                active.sizes = ss.toString();
+                if (PHONE.ipswUrl != null) active.url = PHONE.ipswUrl;
+                if (PHONE.ipswSize > 0) active.bytes = PHONE.ipswSize;
+                if (PHONE.panelWidth > 0) active.panel = PHONE.panelWidth + "x"
+                        + (PHONE.panelHeight > 0 ? PHONE.panelHeight : Math.round(PHONE.panelWidth / PHONE.aspect))
+                        + "@" + PHONE.panelPpi;
+                Instances.save(c, active);
+            }
+            return;
+        }
         if (!PHONE.custom || PHONE.members == null || PHONE.sizes == null) return;
         StringBuilder ms = new StringBuilder();
         for (int i = 0; i < PHONE.members.length; i++) {
@@ -621,6 +782,11 @@ enum Device {
         } catch (IOException e) {
             android.util.Log.w("iDroid", "cannot write files/iphone.txt", e);
         }
+    }
+
+    /** Another iPhone, as its own install beside the ones already here. */
+    static Instances.Instance addPhone(Context c, String model, String version, String build, long bytes, String url) {
+        return Instances.create(c, PHONE, model, version, build, bytes, url, panelSpec(model));
     }
 
     /** Chooses another phone: written to files/iphone.txt, read on the next start (and here). */

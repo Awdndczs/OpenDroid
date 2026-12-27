@@ -279,9 +279,11 @@ private fun Wallpaper(dark: Boolean) {
 @Composable
 private fun DevicesPage(refresh: Int, dark: Boolean) {
     val context = LocalContext.current
-    // Installed: a device's root is there. Read on every visit, which is what refresh counts.
-    val installed = remember(refresh) { KINDS.filter { it.installed(context) } }
-    val current = remember(refresh) { Device.selected(context) }
+    // Installed: one card per install, so two iPhones (18.6.1 and 27.2.1) both have one.
+    val installed = remember(refresh) {
+        Instances.list(context).filter { Instances.installed(it, context) }
+    }
+    val current = remember(refresh) { Instances.active(context)?.id }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
@@ -312,13 +314,13 @@ private fun DevicesPage(refresh: Int, dark: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(installed) { device ->
+                items(installed) { install ->
                     DeviceCard(
-                        device = device,
+                        install = install,
                         dark = dark,
-                        isCurrent = device == current,
-                        onClick = { boot(context, device) },
-                        onLongClick = { settings(context, device) },
+                        isCurrent = install.id == current,
+                        onClick = { boot(context, install.id) },
+                        onLongClick = { settings(context, install.id) },
                     )
                 }
             }
@@ -328,7 +330,8 @@ private fun DevicesPage(refresh: Int, dark: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceCard(device: Device, dark: Boolean, isCurrent: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DeviceCard(install: Instances.Instance, dark: Boolean, isCurrent: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val kind = Instances.kind(install)
     val shape = RoundedCornerShape(26.dp)
     Column(
         modifier = Modifier
@@ -343,18 +346,18 @@ private fun DeviceCard(device: Device, dark: Boolean, isCurrent: Boolean, onClic
             modifier = Modifier.fillMaxWidth().height(96.dp),
             contentAlignment = Alignment.Center,
         ) {
-            DeviceIcon(device, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+            DeviceIcon(kind, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            device.name,
+            installName(install),
             style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
         )
         Text(
-            device.system + " " + device.version,
+            installSystem(install),
             style = MiuixTheme.textStyles.footnote2,
             color = MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,
@@ -548,29 +551,41 @@ private fun versionNote(
 
 // ---- going somewhere ----
 
-private fun boot(context: Context, device: Device) {
+/** The name a card shows: an iPhone by its model, the others by their kind. */
+private fun installName(install: Instances.Instance): String {
+    val kind = Instances.kind(install)
+    if (kind != Device.PHONE) return kind.name
+    val row = Device.modelRow(install.model)
+    return row?.get(1) ?: install.model.ifEmpty { kind.name }
+}
+
+private fun installSystem(install: Instances.Instance): String {
+    val kind = Instances.kind(install)
+    return kind.system + " " + install.version.ifEmpty { kind.version }
+}
+
+private fun boot(context: Context, id: String) {
     val app = context.applicationContext
-    Device.select(app, device)
+    Instances.activate(app, id)
     context.startActivity(Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
 }
 
-private fun settings(context: Context, device: Device) {
-    Device.select(context.applicationContext, device)
+private fun settings(context: Context, id: String) {
+    Instances.activate(context.applicationContext, id)
     context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-
-/** The device is chosen and the app opened: the guide (Setup) takes it from the firmware on. */
+/** The install is made and the app opened: the guide (Setup) takes it from the firmware on. */
 private fun install(context: Context, kind: Device, model: String, entry: Ipsw.Entry) {
     val app = context.applicationContext
-    if (kind == Device.PHONE) {
-        Device.selectPhone(app, model, entry.version, entry.build, entry.bytes, entry.url)
-        Device.select(app, Device.PHONE)
+    val made = if (kind == Device.PHONE) {
+        Instances.create(app, Device.PHONE, model, entry.version, entry.build, entry.bytes, entry.url,
+            Device.panelSpec(model))
     } else {
-        Device.select(app, kind)
+        Instances.create(app, kind, kind.model, kind.version, kind.build, 0, null, null)
     }
-    boot(context, kind)
+    boot(context, made.id)
 }
 
 // ---- the bar: the reference app's floating capsule, to the pixel, with a ball to add ----

@@ -657,13 +657,22 @@ final class Kernel {
      * never takes the old one's last moments for the new one running.
      */
     static synchronized void switchTo(Context c, Device d) {
+        switchTo(c, Instances.forKind(c, d), d);
+    }
+
+    /** Makes another install of this app the one that runs: two iPhones do not share a root. */
+    static synchronized void switchTo(Context c, Instances.Instance install) {
+        switchTo(c, install, install == null ? null : Instances.kind(install));
+    }
+
+    private static synchronized void switchTo(Context c, Instances.Instance install, Device d) {
         WatchActivity.locked(c, () -> {
-            switchLocked(c, d);
+            switchLocked(c, install, d);
             return null;
         });
     }
 
-    private static void switchLocked(Context c, Device d) {
+    private static void switchLocked(Context c, Instances.Instance install, Device d) {
         WatchActivity.retire(c);
         synchronized (bootLock) { ++generation; }  // retire even a watcher without a Process
         BackgroundService.stop();
@@ -677,7 +686,8 @@ final class Kernel {
         // The processes are ending, not ended: the new device's system starts once the old
         // one's panel link is gone (its own socket), not beside the old one's last moments.
         awaitPanelGone(c);
-        Device.select(c, d);
+        if (install != null) Instances.activate(c, install.id);
+        if (d != null) Device.select(c, d);
     }
 
     static synchronized void offline(Context c) throws IOException {
@@ -747,19 +757,29 @@ final class Kernel {
      * between the IPA worker's tasks (Installer.between), which leave a deleted system alone.
      */
     static synchronized boolean deleteSystem(Context c, Device d) {
-        return WatchActivity.locked(c, () -> deleteLocked(c, d));
+        return WatchActivity.locked(c, () -> deleteLocked(c, d, d.home(c)));
     }
 
-    private static boolean deleteLocked(Context c, Device d) {
+    /** Takes one install away: with two iPhones, only the one asked for. */
+    static synchronized boolean deleteSystem(Context c, Instances.Instance install) {
+        if (install == null) return false;
+        Device d = Instances.kind(install);
+        File home = Instances.home(c, install);
+        boolean moved = WatchActivity.locked(c, () -> deleteLocked(c, d, home));
+        Instances.forget(c, install.id);
+        return moved;
+    }
+
+    private static boolean deleteLocked(Context c, Device d, File home) {
         AndroidFolder.stop(d);
-        if (d == Device.current(c)) {
+        if (d == Device.current(c) && d.home(c).equals(home)) {
             WifiLink.stop();
-            switchLocked(c, d);
+            switchLocked(c, null, d);
         } else if (d == Device.WATCH && Device.current(c) == Device.PHONE) {
             WatchActivity.retire(c);
             killAll(false, true);
         }
-        File home = d.home(c), trash = trash(c);
+        File trash = trash(c);
         GuestFiles.cancelAppCryptexBackfill(new File(home, "root"));
         trash.mkdirs();
         boolean moved = true;

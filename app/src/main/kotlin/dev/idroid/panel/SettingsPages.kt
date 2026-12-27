@@ -405,6 +405,17 @@ private fun resolutionLabel(c: Context): String {
     return "${custom[0]}×${custom[1]} px"
 }
 
+/** "iPhone SE (3rd generation) · iOS 18.6.1", for a list that can hold two iPhones. */
+internal fun installLabel(install: Instances.Instance): String {
+    val kind = Instances.kind(install)
+    val name = if (kind == Device.PHONE) {
+        val row = Device.modelRow(install.model)
+        row?.get(1) ?: install.model.ifEmpty { kind.name }
+    } else kind.name
+    val version = install.version.ifEmpty { kind.version }
+    return name + " · " + kind.system + " " + version
+}
+
 // ---- 交互 ----
 
 @Composable
@@ -1113,8 +1124,8 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
     val current = Device.current(context)
     val activity = context as? Activity ?: return
     val panelPrefs = remember { prefs(context) }
-    var deleteTarget by remember { mutableStateOf<Device?>(null) }
-    var confirmDelete by remember { mutableStateOf<Device?>(null) }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
 
     var safeAsk by remember { mutableStateOf(false) }
     var setupAsk by remember { mutableStateOf(false) }
@@ -1277,25 +1288,34 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         }
     }
 
-    val installed = Device.listed().filter { it.installed(context) }
+    // One row per install, so "iPhone SE · iOS 18.6.1" and "iPhone 14 Pro Max · iOS 27.2.1" are
+    // two systems that can be deleted apart.
+    val installed = Instances.list(context).filter { Instances.installed(it, context) }
     if (installed.isNotEmpty()) {
         Group {
             SettingRow(s(R.string.settings_delete_system), summary = s(R.string.settings_delete_system_detail)) {
                 sheets.choose(
                     s(R.string.settings_delete_system_choose),
-                    installed.map { it.name + " · " + it.system + " " + it.version },
+                    installed.map { installLabel(it) },
                     0,
-                ) { which -> confirmDelete = installed[which] }
+                ) { which -> confirmDelete = installed[which].id }
             }
         }
     }
 
-    confirmDelete?.let { device ->
-        val now = device == Device.current(context)
+    confirmDelete?.let { id ->
+        val install = Instances.byId(context, id)
+        if (install == null) {
+            confirmDelete = null
+            return@let
+        }
+        val now = id == Instances.active(context)?.id
+        val kind = Instances.kind(install)
+        val name = installLabel(install)
         MessageDialog(
-            title = s(R.string.settings_delete_system_confirm, device.system, device.name),
-            body = s(R.string.settings_delete_system_confirm_detail, device.name) +
-                if (now) "\n\n" + s(R.string.settings_delete_system_running, device.name) else "",
+            title = s(R.string.settings_delete_system_confirm, kind.system, name),
+            body = s(R.string.settings_delete_system_confirm_detail, name) +
+                if (now) "\n\n" + s(R.string.settings_delete_system_running, name) else "",
             confirm = s(R.string.settings_delete_system_delete),
             danger = true,
             onDismiss = { confirmDelete = null },
@@ -1307,13 +1327,13 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 } else {
                     Thread {
                         try {
-                            Installer.between(Callable { Kernel.deleteSystem(context, device) })
+                            Installer.between(Callable { Kernel.deleteSystem(context, install) })
                         } catch (e: Exception) {
                             // the task reports it
                         }
                         activity.runOnUiThread {
                             if (now) {
-                                val open = if (device.installed(context)) {
+                                val open = if (Instances.installed(install, context)) {
                                     Intent(context, MainActivity::class.java)
                                 } else {
                                     Intent(context, SetupActivity::class.java).putExtra(SetupActivity.FIRMWARE_STEP, true)
