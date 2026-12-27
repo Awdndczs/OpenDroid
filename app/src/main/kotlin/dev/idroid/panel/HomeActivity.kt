@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +62,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +85,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.softglass.backdrop.GlassEffectScope
@@ -93,6 +96,7 @@ import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.shape.ContinuousCapsule
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import androidx.compose.foundation.Canvas
@@ -546,22 +550,21 @@ private fun BottomBar(
         listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.04f)),
     )
 
-    // The slider follows the finger while dragging, then springs into the slot it landed in.
+    // One owner for the slider's x: the Animatable. A drag writes a value that starts at exactly
+    // the pill's own, and a release snaps that same value in before the spring, so the pill can
+    // never flash somewhere else on the way to where the finger left it.
     val itemWidthPx = with(LocalDensity.current) { BarMetrics.ItemWidth.toPx() }
+    val pill = remember { Animatable(itemWidthPx * tab.coerceIn(0, 1)) }
+    val pillSpec = remember { spring<Float>(stiffness = 380f, dampingRatio = 0.85f) }
     var dragging by remember { mutableStateOf(false) }
     var dragX by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val pillAnim = remember { Animatable(0f) }
-    var pillAnimating by remember { mutableStateOf(false) }
-    val rest = animateFloatAsState(
-        targetValue = itemWidthPx * tab.coerceIn(0, 1),
-        animationSpec = spring(stiffness = 380f, dampingRatio = 0.85f),
-        label = "pill",
-    )
-    val sliderX = when {
-        dragging -> dragX
-        pillAnimating -> pillAnim.value
-        else -> rest.value
+    val sliderX = if (dragging) dragX else pill.value
+
+    // A slot picked by a tap springs over on its own; a release after a drag is handled below.
+    LaunchedEffect(tab, itemWidthPx) {
+        if (!dragging && !settling) pill.animateTo(itemWidthPx * tab.coerceIn(0, 1), pillSpec)
     }
 
     var pressed by remember { mutableStateOf(false) }
@@ -603,28 +606,32 @@ private fun BottomBar(
                 .pointerInput(itemWidthPx) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            dragging = false
-                            val target = if (dragX >= itemWidthPx / 2f) 1 else 0
-                            pillAnimating = true
+                            val end = dragX
+                            val target = if (end >= itemWidthPx / 2f) 1 else 0
+                            settling = true
                             scope.launch {
-                                pillAnim.snapTo(dragX)
-                                pillAnim.animateTo(
-                                    targetValue = itemWidthPx * target,
-                                    animationSpec = spring(stiffness = 380f, dampingRatio = 0.85f),
-                                )
-                                pillAnimating = false
+                                pill.snapTo(end)   // the value the finger left it at
+                                dragging = false
+                                pill.animateTo(itemWidthPx * target, pillSpec)
+                                settling = false
                             }
                             onSelect(target)
                         },
                         onDragCancel = {
-                            dragging = false
-                            pillAnimating = false
+                            val end = dragX
+                            settling = true
+                            scope.launch {
+                                pill.snapTo(end)
+                                dragging = false
+                                pill.animateTo(itemWidthPx * tab.coerceIn(0, 1), pillSpec)
+                                settling = false
+                            }
                         },
                         onHorizontalDrag = { change, drag ->
                             change.consume()
                             if (!dragging) {
                                 dragging = true
-                                dragX = itemWidthPx * tab.coerceIn(0, 1)
+                                dragX = pill.value   // where the pill actually is, not where tab says
                             }
                             dragX = (dragX + drag).coerceIn(0f, itemWidthPx)
                         },
@@ -642,12 +649,7 @@ private fun BottomBar(
                     modifier = Modifier
                         .height(BarMetrics.ItemHeight)
                         .width(BarMetrics.ItemWidth)
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            layout(placeable.width, placeable.height) {
-                                placeable.place(sliderX.toInt(), 0)
-                            }
-                        }
+                        .offset { IntOffset(sliderX.roundToInt(), 0) }
                         .graphicsLayer {
                             scaleX = sliderScale
                             scaleY = sliderScale
