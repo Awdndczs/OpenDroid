@@ -413,7 +413,9 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
     val p = remember { prefs(context) }
     val activity = context as? Activity
 
+    Trace.mark("controls/phone")
     if (current == Device.PHONE) {
+        Trace.mark("controls/nav")
         Group {
             SettingRow(s(R.string.nav_title), summary = s(R.string.nav_detail)) {
                 activity?.startActivity(
@@ -430,6 +432,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 changed()
             }
         }
+        Trace.mark("controls/watch")
         if (Device.WATCH.installed(context)) {
             Group {
                 ToggleRow(s(R.string.companion_alarms), summary = s(R.string.companion_alarms_detail), checked = p.getBoolean(NativeAlarms.ENABLED, false)) { on ->
@@ -438,6 +441,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 }
             }
         }
+        Trace.mark("controls/pip")
         if (MainActivity.hasPip(context)) {
             Group {
                 if (Device.WATCH.installed(context)) {
@@ -456,6 +460,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 }
             }
         }
+        Trace.mark("controls/bars")
         if (Build.VERSION.SDK_INT >= 30) {
             val navBar = p.getBoolean(MainActivity.NAV_BAR, false)
             Group {
@@ -489,6 +494,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 }
             }
         }
+        Trace.mark("controls/edges")
         val rightHome = p.getBoolean(MainActivity.RIGHT_EDGE_HOME, true)
         val pinScreen = p.getBoolean(MainActivity.PIN_SCREEN, false)
         Group {
@@ -509,6 +515,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 changed()
             }
         }
+        Trace.mark("controls/stop")
         Group {
             ToggleRow(s(R.string.stop_on_remove), summary = s(R.string.stop_on_remove_detail), checked = p.getBoolean(BackgroundService.STOP_ON_REMOVE, false)) { on ->
                 p.edit().putBoolean(BackgroundService.STOP_ON_REMOVE, on).apply()
@@ -517,6 +524,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
         }
     }
 
+    Trace.mark("controls/pad")
     if (current == Device.PAD) {
         val zoom = p.getBoolean(PanelView.PAD_ZOOM, true)
         Group {
@@ -531,6 +539,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
         }
     }
 
+    Trace.mark("controls/mac")
     if (current == Device.MAC) {
         Group {
             run {
@@ -583,6 +592,7 @@ internal fun ControlsPage(context: Context, sheets: Sheets, changed: () -> Unit)
             }
         }
     }
+    Trace.mark("controls/end")
     Gap()
 }
 

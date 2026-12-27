@@ -52,7 +52,16 @@ internal enum class SettingPage { Main, Display, Controls, Apps, Hardware, Langu
 /** The app context, set once by the home activity: strings are needed outside composition too. */
 internal lateinit var appContext: Context
 
-internal fun s(id: Int, vararg args: Any): String = appContext.getString(id, *args)
+/**
+ * A string, or an empty one. A resource that a locale leaves out must never close the app: the
+ * row simply reads blank and the miss is recorded for the crash log.
+ */
+internal fun s(id: Int, vararg args: Any): String = try {
+    appContext.getString(id, *args)
+} catch (error: Throwable) {
+    Trace.mark("missing string 0x" + Integer.toHexString(id))
+    ""
+}
 
 class Pick(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit)
 
@@ -104,7 +113,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                 } else {
-                    PageTitle(pageTitle(page)) { stack = stack.dropLast(1) }
+                    PageTitle(s(pageTitleId(page))) { stack = stack.dropLast(1) }
                 }
                 Column(
                     Modifier
@@ -115,6 +124,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                     key(version) {
                         val changed: () -> Unit = { version++ }
                         val go: (SettingPage) -> Unit = { stack = stack + it }
+                        Trace.mark("page=$page")
                         when (page) {
                             SettingPage.Main -> MainPage(context, sheets, go)
                             SettingPage.Display -> DisplayPage(context, sheets, changed)
@@ -141,18 +151,18 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun pageTitle(page: SettingPage): String = when (page) {
-    SettingPage.Display -> stringResource(R.string.settings_cat_display)
-    SettingPage.Controls -> stringResource(R.string.settings_cat_controls)
-    SettingPage.Apps -> stringResource(R.string.settings_cat_apps)
-    SettingPage.Hardware -> stringResource(R.string.settings_cat_hardware)
-    SettingPage.Language -> stringResource(R.string.settings_language)
-    SettingPage.Support -> stringResource(R.string.settings_cat_support)
-    SettingPage.About -> stringResource(R.string.settings_cat_about)
-    SettingPage.Licenses -> stringResource(R.string.settings_licenses)
-    SettingPage.Text -> stringResource(R.string.licenses_gpl)
-    SettingPage.Advanced -> stringResource(R.string.settings_advanced)
-    SettingPage.Main -> stringResource(R.string.settings_title)
+private fun pageTitleId(page: SettingPage): Int = when (page) {
+    SettingPage.Display -> R.string.settings_cat_display
+    SettingPage.Controls -> R.string.settings_cat_controls
+    SettingPage.Apps -> R.string.settings_cat_apps
+    SettingPage.Hardware -> R.string.settings_cat_hardware
+    SettingPage.Language -> R.string.settings_language
+    SettingPage.Support -> R.string.settings_cat_support
+    SettingPage.About -> R.string.settings_cat_about
+    SettingPage.Licenses -> R.string.settings_licenses
+    SettingPage.Text -> R.string.licenses_gpl
+    SettingPage.Advanced -> R.string.settings_advanced
+    SettingPage.Main -> R.string.settings_title
 }
 
 // ---- the pieces every page is built from ----

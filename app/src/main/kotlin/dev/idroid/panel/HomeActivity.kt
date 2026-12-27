@@ -124,6 +124,7 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         appContext = applicationContext
+        CrashGuard.install(applicationContext)
         setContent {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
@@ -173,6 +174,8 @@ private fun Home(refresh: Int) {
         val to = target.coerceIn(0f, 1f)
         scope.launch { animate(pos, to, animationSpec = spec) { value, _ -> pos = value } }
     }
+
+    var crash by remember { mutableStateOf(CrashGuard.last(context)) }
 
     val backdrop = rememberLayerBackdrop()
     val barStyle = rememberBarGlassStyle(dark)
@@ -249,6 +252,13 @@ private fun Home(refresh: Int) {
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+
+        crash?.let { text ->
+            CrashPanel(text) {
+                CrashGuard.clear(context)
+                crash = null
+            }
         }
     }
 }
