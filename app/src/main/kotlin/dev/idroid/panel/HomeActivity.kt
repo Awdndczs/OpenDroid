@@ -108,6 +108,7 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        appContext = applicationContext
         setContent {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
@@ -132,7 +133,6 @@ class HomeActivity : ComponentActivity() {
 
 private sealed interface Route {
     data object Devices : Route
-    data object SettingsIndex : Route
     data object PickKind : Route
     data class PickModel(val kind: Device) : Route
     data class PickVersion(val kind: Device, val model: String) : Route
@@ -165,8 +165,7 @@ private fun Home(refresh: Int) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             Wallpaper(dark)
             when (val r = route) {
-                Route.Devices -> if (tab == 0) DevicesPage(refresh, dark) else SettingsIndexPage(dark)
-                Route.SettingsIndex -> SettingsIndexPage(dark)
+                Route.Devices -> if (tab == 0) DevicesPage(refresh, dark) else SettingsScreen()
                 Route.PickKind -> PickKindPage(dark, onBack = { route = Route.Devices }) {
                     route = Route.PickModel(it)
                 }
@@ -302,41 +301,6 @@ private fun DeviceCard(device: Device, dark: Boolean, isCurrent: Boolean, onClic
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.primary,
             )
-        }
-    }
-}
-
-@Composable
-private fun SettingsIndexPage(dark: Boolean) {
-    val context = LocalContext.current
-    val device = remember { Device.current(context) }
-    val rows = buildList {
-        add(string(R.string.settings_cat_display) to "DISPLAY")
-        if (device.ios() || device == Device.MAC) add(string(R.string.settings_cat_controls) to "CONTROLS")
-        if (device.supportsIpa() || device == Device.MAC) add(string(R.string.settings_cat_apps) to "APPS")
-        add(string(R.string.settings_cat_hardware) to "HARDWARE")
-        add(string(R.string.settings_language) to "LANGUAGE")
-        add(string(R.string.settings_cat_support) to "SUPPORT")
-        add(string(R.string.settings_cat_about) to "ABOUT")
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            string(R.string.home_settings),
-            modifier = Modifier.padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 6.dp),
-            style = MiuixTheme.textStyles.title1,
-            color = MiuixTheme.colorScheme.onBackground,
-        )
-        Text(
-            device.name + " · " + device.system + " " + device.version,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-        )
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
-            items(rows) { (title, page) ->
-                CardRow(title = title, onClick = { openSettingsPage(context, page) })
-                Spacer(Modifier.height(10.dp))
-            }
         }
     }
 }
@@ -531,11 +495,6 @@ private fun settings(context: Context, device: Device) {
     context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-private fun openSettingsPage(context: Context, page: String) {
-    context.startActivity(Intent(context, SettingsActivity::class.java)
-        .putExtra("page", page)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
 
 /** The device is chosen and the app opened: the guide (Setup) takes it from the firmware on. */
 private fun install(context: Context, kind: Device, model: String, entry: Ipsw.Entry) {

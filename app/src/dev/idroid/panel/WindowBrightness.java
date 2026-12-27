@@ -98,4 +98,25 @@ final class WindowBrightness {
         set(a.getWindow(), system ? -1 : custom);
         if (overlay != null) set(overlay, system ? -1 : custom);
     }
+
+    /** The three things a Compose row needs: what it is, and how to set it. */
+    static boolean follows(Activity a) {
+        return a != null && followsSystem(prefs(a));
+    }
+
+    static int level(Activity a) {
+        return a == null ? 50 : prefs(a).getInt(KEY, 50);
+    }
+
+    static void setLevel(Activity a, int value) {
+        if (a == null) return;
+        prefs(a).edit().putInt(KEY, value).apply();
+        set(a.getWindow(), value);
+    }
+
+    static void setFollow(Activity a, boolean on) {
+        if (a == null) return;
+        prefs(a).edit().putBoolean(FOLLOW, on).apply();
+        apply(a);
+    }
 }
