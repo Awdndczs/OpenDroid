@@ -3,6 +3,27 @@
 
 package dev.idroid.panel
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -40,6 +61,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,10 +149,8 @@ private fun Home(refresh: Int) {
     var route by remember { mutableStateOf<Route>(Route.Devices) }
 
     val backdrop = rememberLayerBackdrop()
-    val density = LocalDensity.current
-    val effects: GlassEffectScope.() -> Unit = remember(density) {
-        { blur(with(density) { 22.dp.toPx() }) }
-    }
+    val barStyle = rememberBarGlassStyle(dark)
+    val effects = remember(barStyle) { barGlassEffects(barStyle) }
 
     BackHandler(enabled = route != Route.Devices) {
         route = when (val r = route) {
@@ -529,118 +549,256 @@ private fun install(context: Context, kind: Device, model: String, entry: Ipsw.E
     boot(context, kind)
 }
 
-// ---- the bar: a floating capsule with two items, and a ball for adding ----
+// ---- the bar: the reference app's floating capsule, to the pixel, with a ball to add ----
 
 private object BarMetrics {
-    val ItemWidth = 78.dp
-    val ItemHeight = 52.dp
-    val CapsulePadding = 5.dp
-    val CircleSize = 56.dp
+    val ItemWidth = 76.dp
+    val ItemHeight = 50.dp
+    val CapsulePadding = 4.dp
+    val CircleSize = 54.dp
     val CircleGap = 12.dp
-    val BottomMargin = 16.dp
+    val BottomMargin = 14.dp
 }
+
+private val BarRadius = 28.dp
+
+private val BarTabs = listOf("devices" to BarGlyph.Devices, "settings" to BarGlyph.Settings)
 
 @Composable
 private fun BottomBar(
     tab: Int,
     dark: Boolean,
-    backdrop: com.haooz.softglass.backdrop.backdrops.LayerBackdrop,
+    backdrop: LayerBackdrop,
     effects: GlassEffectScope.() -> Unit,
     onSelect: (Int) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val capsuleShape = RoundedCornerShape(29.dp)
-    val tint = if (dark) Color(0x99202022) else Color(0x8CFFFFFF)
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val capsuleShape = RoundedCornerShape(BarRadius)
+    val sliderShape = RoundedCornerShape(BarMetrics.ItemHeight / 2)
+
+    val surface = if (dark) Color(0xFF2C2C2C) else Color.White
+    val highlightColor = if (dark) Color(0xFF4C4C4C) else Color(0xFFE8E8E8)
     val borderBrush = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.05f)),
+        listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.04f)),
     )
-    val onColor = if (dark) Color.White else Color.Black
-    val offColor = if (dark) Color(0xB3FFFFFF) else Color(0xB3000000)
+
+    // The slider follows the finger while dragging, then springs into the slot it landed in.
+    val itemWidthPx = with(LocalDensity.current) { BarMetrics.ItemWidth.toPx() }
+    var dragging by remember { mutableStateOf(false) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val pillAnim = remember { Animatable(0f) }
+    var pillAnimating by remember { mutableStateOf(false) }
+    val rest = animateFloatAsState(
+        targetValue = itemWidthPx * tab.coerceIn(0, 1),
+        animationSpec = spring(stiffness = 380f, dampingRatio = 0.85f),
+        label = "pill",
+    )
+    val sliderX = when {
+        dragging -> dragX
+        pillAnimating -> pillAnim.value
+        else -> rest.value
+    }
+
+    var pressed by remember { mutableStateOf(false) }
+    val sliderScale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = tween(180),
+        label = "sliderScale",
+    )
+    val sliderColor by animateColorAsState(
+        targetValue = if (pressed) lerp(highlightColor, Color.Black, 0.12f) else highlightColor,
+        animationSpec = tween(180),
+        label = "sliderColor",
+    )
+
     val capsuleWidth = BarMetrics.ItemWidth * 2 + BarMetrics.CapsulePadding * 2
     val capsuleHeight = BarMetrics.ItemHeight + BarMetrics.CapsulePadding * 2
+    val labels = listOf(string(R.string.home_devices), string(R.string.home_settings))
 
     Row(
-        modifier = modifier.navigationBarsPadding().padding(bottom = BarMetrics.BottomMargin),
+        modifier = modifier.padding(bottom = bottomInset + BarMetrics.BottomMargin),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BarMetrics.CircleGap),
     ) {
         Box(
-            Modifier
+            modifier = Modifier
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitFirstDown(requireUnconsumed = false)
+                            pressed = true
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (!event.changes.any { it.pressed }) break
+                            }
+                            pressed = false
+                        }
+                    }
+                }
+                .pointerInput(itemWidthPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            dragging = false
+                            val target = if (dragX >= itemWidthPx / 2f) 1 else 0
+                            pillAnimating = true
+                            scope.launch {
+                                pillAnim.snapTo(dragX)
+                                pillAnim.animateTo(
+                                    targetValue = itemWidthPx * target,
+                                    animationSpec = spring(stiffness = 380f, dampingRatio = 0.85f),
+                                )
+                                pillAnimating = false
+                            }
+                            onSelect(target)
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            pillAnimating = false
+                        },
+                        onHorizontalDrag = { change, drag ->
+                            change.consume()
+                            if (!dragging) {
+                                dragging = true
+                                dragX = itemWidthPx * tab.coerceIn(0, 1)
+                            }
+                            dragX = (dragX + drag).coerceIn(0f, itemWidthPx)
+                        },
+                    )
+                }
                 .width(capsuleWidth)
                 .height(capsuleHeight)
-                .clip(capsuleShape)
                 .drawBackdrop(backdrop = backdrop, shape = { ContinuousCapsule() }, effects = effects)
-                .background(tint)
-                .border(1.dp, borderBrush, capsuleShape)
-                .padding(BarMetrics.CapsulePadding),
+                .border(width = 1.dp, brush = borderBrush, shape = capsuleShape),
         ) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                BarItem(string(R.string.home_devices), tab == 0, if (tab == 0) onColor else offColor, Glyph.Grid, dark) { onSelect(0) }
-                BarItem(string(R.string.home_settings), tab == 1, if (tab == 1) onColor else offColor, Glyph.Gear, dark) { onSelect(1) }
+            Box(
+                modifier = Modifier.matchParentSize().padding(BarMetrics.CapsulePadding),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(BarMetrics.ItemHeight)
+                        .width(BarMetrics.ItemWidth)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                placeable.place(sliderX.toInt(), 0)
+                            }
+                        }
+                        .graphicsLayer {
+                            scaleX = sliderScale
+                            scaleY = sliderScale
+                        }
+                        .clip(sliderShape)
+                        .background(sliderColor),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BarTabs.forEachIndexed { index, (_, glyph) ->
+                        CapsuleItem(
+                            label = labels[index],
+                            glyph = glyph,
+                            selected = tab == index,
+                            dimmed = pressed,
+                            dark = dark,
+                            width = BarMetrics.ItemWidth,
+                            onClick = { onSelect(index) },
+                        )
+                    }
+                }
             }
         }
+
+        // The ball: another device
         Box(
-            Modifier
+            modifier = Modifier
                 .size(BarMetrics.CircleSize)
-                .clip(CircleShape)
                 .drawBackdrop(backdrop = backdrop, shape = { ContinuousCapsule() }, effects = effects)
-                .background(if (dark) Color(0xFF2C6BFF) else Color(0xFF3482FF))
-                .border(1.dp, borderBrush, CircleShape)
-                .clickable(onClick = onAdd),
+                .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
+                .clickable { onAdd() },
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(22.dp)) {
-                val w = size.width
-                drawLine(Color.White, Offset(w / 2, 0f), Offset(w / 2, size.height), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color.White, Offset(0f, size.height / 2), Offset(w, size.height / 2), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                val u = size.width / 24f
+                val stroke = 1.8f * u
+                val cx = 12f * u
+                val cy = 12f * u
+                drawLine(Color.White, Offset(cx, cy - 6f * u), Offset(cx, cy + 6f * u), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(cx - 6f * u, cy), Offset(cx + 6f * u, cy), strokeWidth = stroke, cap = StrokeCap.Round)
             }
         }
     }
 }
 
 @Composable
-private fun BarItem(label: String, selected: Boolean, tint: Color, glyph: Glyph, dark: Boolean, onClick: () -> Unit) {
+private fun CapsuleItem(
+    label: String,
+    glyph: BarGlyph,
+    selected: Boolean,
+    width: Dp,
+    dark: Boolean,
+    dimmed: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint by animateColorAsState(
+        targetValue = when {
+            selected && dimmed -> (if (dark) Color.White else Color.Black).copy(alpha = 0.55f)
+            selected -> if (dark) Color.White else Color.Black
+            else -> if (dark) Color(0xE6FFFFFF) else Color(0xE6000000)
+        },
+        animationSpec = tween(200),
+        label = "tabTint",
+    )
+    val interaction = remember { MutableInteractionSource() }
+
     Column(
         modifier = Modifier
-            .width(BarMetrics.ItemWidth)
+            .width(width)
             .height(BarMetrics.ItemHeight)
             .clip(RoundedCornerShape(BarMetrics.ItemHeight / 2))
-            .background(if (selected) (if (dark) Color(0xFF4C4C4C) else Color(0xFFE8E8E8)) else Color.Transparent)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Canvas(Modifier.size(20.dp)) {
-            val s = size.minDimension
-            val stroke = 1.8.dp.toPx()
-            when (glyph) {
-                Glyph.Grid -> {
-                    val cell = s * 0.36f
-                    val gap = s * 0.28f
-                    for (i in 0..1) for (j in 0..1) {
-                        val x = i * (cell + gap)
-                        val y = j * (cell + gap)
-                        drawRoundRect(tint, Offset(x, y), Size(cell, cell), androidx.compose.ui.geometry.CornerRadius(cell * 0.32f), style = Stroke(stroke))
-                    }
-                }
-                Glyph.Gear -> {
-                    drawCircle(tint, radius = s * 0.20f, center = Offset(s / 2, s / 2), style = Stroke(stroke))
-                    for (k in 0 until 8) {
-                        val angle = (k * 45.0) * Math.PI / 180.0
-                        val cx = s / 2 + (s * 0.34f * Math.cos(angle)).toFloat()
-                        val cy = s / 2 + (s * 0.34f * Math.sin(angle)).toFloat()
-                        drawCircle(tint, radius = s * 0.075f, center = Offset(cx, cy))
+        BarIcon(kind = glyph, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(text = label, style = MiuixTheme.textStyles.footnote2, color = tint)
+    }
+}
+
+private enum class BarGlyph { Devices, Settings }
+
+/** Icons on the bar: a 24 grid, about 1.8 dp of stroke, round caps, as the reference draws them. */
+@Composable
+private fun BarIcon(kind: BarGlyph, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 24f
+        val stroke = Stroke(width = 1.8f * u, cap = StrokeCap.Round)
+        when (kind) {
+            BarGlyph.Devices -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(5.2f * u, 2.8f * u),
+                    size = Size(13.6f * u, 18.4f * u),
+                    cornerRadius = CornerRadius(3.4f * u, 3.4f * u),
+                    style = stroke,
+                )
+                drawLine(tint, Offset(10.4f * u, 18.2f * u), Offset(13.6f * u, 18.2f * u),
+                    strokeWidth = 1.8f * u, cap = StrokeCap.Round)
+            }
+            BarGlyph.Settings -> {
+                val c = Offset(12f * u, 12f * u)
+                drawCircle(tint, radius = 6.6f * u, center = c, style = Stroke(1.8f * u))
+                for (k in 0 until 8) {
+                    rotate(45f * k, c) {
+                        drawLine(tint, Offset(12f * u, 2.6f * u), Offset(12f * u, 5.4f * u),
+                            strokeWidth = 1.8f * u, cap = StrokeCap.Round)
                     }
                 }
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MiuixTheme.textStyles.footnote2, color = tint, textAlign = TextAlign.Center)
     }
 }
-
-private enum class Glyph { Grid, Gear }
 
 /** The device drawn small: a phone, a tablet, a laptop, a watch, a TV, or the HomeView's square. */
 @Composable
