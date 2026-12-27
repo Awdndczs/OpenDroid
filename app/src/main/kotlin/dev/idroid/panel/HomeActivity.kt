@@ -33,6 +33,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,10 +74,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -278,7 +281,7 @@ private fun DeviceCard(device: Device, dark: Boolean, isCurrent: Boolean, onClic
             modifier = Modifier.fillMaxWidth().height(96.dp),
             contentAlignment = Alignment.Center,
         ) {
-            DeviceGlyph(device, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+            DeviceIcon(device, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -371,7 +374,7 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
                         .padding(16.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                        DeviceGlyph(kind, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
+                        DeviceIcon(kind, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(kind.kind, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
@@ -759,41 +762,23 @@ private fun BarIcon(kind: BarGlyph, tint: Color, modifier: Modifier = Modifier) 
     }
 }
 
-/** The device drawn small: a phone, a tablet, a laptop, a watch, a TV, or the HomeView's square. */
+/** The device, as its icon. */
 @Composable
-private fun DeviceGlyph(device: Device, tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.dp.toPx()
-        fun frame(width: Float, height: Float, radius: Float) {
-            val x = (w - width) / 2
-            val y = (h - height) / 2
-            drawRoundRect(tint, Offset(x, y), Size(width, height),
-                androidx.compose.ui.geometry.CornerRadius(radius), style = Stroke(stroke))
-        }
-        when (device) {
-            Device.PHONE -> frame(w * 0.46f, h * 0.82f, w * 0.09f)
-            Device.PAD -> frame(w * 0.66f, h * 0.78f, w * 0.08f)
-            Device.MAC -> {
-                frame(w * 0.70f, h * 0.48f, w * 0.05f)
-                drawLine(tint, Offset(w * 0.18f, h * 0.72f), Offset(w * 0.82f, h * 0.72f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            Device.WATCH -> {
-                frame(w * 0.52f, h * 0.52f, w * 0.14f)
-                drawLine(tint, Offset(w * 0.38f, h * 0.20f), Offset(w * 0.38f, h * 0.30f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.62f, h * 0.20f), Offset(w * 0.62f, h * 0.30f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.38f, h * 0.70f), Offset(w * 0.38f, h * 0.80f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.62f, h * 0.70f), Offset(w * 0.62f, h * 0.80f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            Device.TV -> {
-                frame(w * 0.80f, h * 0.50f, w * 0.05f)
-                drawLine(tint, Offset(w * 0.40f, h * 0.72f), Offset(w * 0.36f, h * 0.82f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.60f, h * 0.72f), Offset(w * 0.64f, h * 0.82f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            Device.HOMEVIEW -> frame(w * 0.74f, h * 0.56f, w * 0.16f)
-        }
+internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifier) {
+    val res = when (device) {
+        Device.PHONE -> R.drawable.device_phone
+        Device.PAD -> R.drawable.device_pad
+        Device.MAC -> R.drawable.device_mac
+        Device.WATCH -> R.drawable.device_watch
+        Device.TV -> R.drawable.device_tv
+        else -> R.drawable.device_homeview
     }
+    Image(
+        painter = painterResource(res),
+        contentDescription = null,
+        modifier = modifier,
+        colorFilter = ColorFilter.tint(tint),
+    )
 }
 
 /** The activity's strings; the layout is the same in each language. */
