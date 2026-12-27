@@ -457,4 +457,15 @@
     <string name="settings_mac_orientation">显示方向</string>
     <string name="settings_mac_orientation_landscape">横屏</string>
     <string name="settings_mac_orientation_portrait">竖屏</string>
+    <string name="home_devices">设备</string>
+    <string name="home_devices_detail">点击进入，长按进入它的设置。</string>
+    <string name="home_settings">设置</string>
+    <string name="home_empty">还没有设备，点右下角的球添加。</string>
+    <string name="home_current">当前</string>
+    <string name="home_add_title">添加设备</string>
+    <string name="home_pick_model">选择机型</string>
+    <string name="home_pick_version">选择系统版本</string>
+    <string name="home_installed">已安装</string>
+    <string name="home_not_installed">未安装</string>
+    <string name="home_no_firmware">没有可用固件</string>
 </resources>

@@ -459,4 +459,15 @@
     <string name="iphone_note_untested">Untested: should work</string>
     <string name="iphone_note_tested">Tested: works</string>
     <string name="home_key">Home</string>
+    <string name="home_devices">Devices</string>
+    <string name="home_devices_detail">Tap to open, long press for its settings.</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_empty">No device yet. Tap the ball to add one.</string>
+    <string name="home_current">Current</string>
+    <string name="home_add_title">Add a device</string>
+    <string name="home_pick_model">Choose a model</string>
+    <string name="home_pick_version">Choose a software version</string>
+    <string name="home_installed">Installed</string>
+    <string name="home_not_installed">Not installed</string>
+    <string name="home_no_firmware">No firmware listed</string>
 </resources>

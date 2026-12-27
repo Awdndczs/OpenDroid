@@ -671,21 +671,10 @@ public final class SettingsActivity extends Activity {
                     null, v -> Setup.requestBatteryUnrestricted(this));
         }
         LinearLayout g = group(null);
-        ui.leadingRow(g, R.drawable.ic_ui_home_device, neutral,
-                getString(R.string.settings_device),
-                current.name + " · " + current.system + " " + current.version, null,
-                v -> go(Page.DEVICE));
         if (current == Device.MAC)
             desktopDetail = ui.leadingRow(g, R.drawable.ic_ui_home_desktop, neutral,
                     getString(R.string.mac_desktop_title), desktopSummary(), null,
                     v -> go(Page.MAC_DESKTOP));
-        // The picker is the iPhones': an iPad, a Mac and a watch are the app's own models, with
-        // their system and firmware fixed (the picker's list holds no such models anyway).
-        if (current == Device.PHONE)
-            ui.leadingRow(g, R.drawable.ic_ui_home_device, neutral,
-                    getString(R.string.settings_iphone_model),
-                    current.name + " · " + getString(R.string.settings_iphone_model_detail),
-                    null, v -> choosePhone());
         ui.leadingRow(g, R.drawable.ic_ui_home_display, neutral,
                 getString(R.string.settings_cat_display), null, null, v -> go(Page.DISPLAY));
         if (available(Page.CONTROLS))
@@ -701,6 +690,10 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.settings_language), AppLanguage.summary(this), null,
                 v -> go(Page.LANGUAGE));
         g = group(null);
+        // The devices are the home page's now: what the device page still holds (safe start, the
+        // serial number, the download, Sileo) is advanced, and lives here.
+        ui.leadingRow(g, R.drawable.ic_ui_home_device, neutral,
+                getString(R.string.settings_advanced), null, null, v -> go(Page.DEVICE));
         ui.leadingRow(g, R.drawable.ic_ui_home_diagnostics, neutral,
                 getString(R.string.settings_cat_support), null, null, v -> go(Page.SUPPORT));
         ui.leadingRow(g, R.drawable.ic_ui_home_update, neutral,
@@ -882,7 +875,7 @@ public final class SettingsActivity extends Activity {
     private int pageCategoryRes(Page target) {
         int res;
         switch (target) {
-            case DEVICE: res = R.string.settings_device; break;
+            case DEVICE: res = R.string.settings_advanced; break;
             case DISPLAY: res = R.string.settings_cat_display; break;
             case CONTROLS: res = R.string.settings_cat_controls; break;
             case APPS: res = R.string.settings_cat_apps; break;
@@ -999,17 +992,9 @@ public final class SettingsActivity extends Activity {
                 blue = grey, cyan = grey, orange = grey;
 
         // DEVICE
-        indexSetting(R.string.settings_device,
-                "system device switch ios ipados macos watchos tvos homeview 系统 设备 切换", Page.DEVICE,
-                R.drawable.ic_ui_home_device, grey);
         indexSetting(R.string.settings_advanced,
                 "advanced serial download connection 高级 序列号 下载 连接", Page.DEVICE,
                 R.drawable.ic_ui_home_device, grey);
-        for (Device d : Device.listed()) {
-            searchIndex.add(new SearchEntry(d.name, pageCategory(Page.DEVICE),
-                    d.system + " " + d.version, "device system 系统 设备 切换 " + d.name + " " + d.system,
-                    Page.DEVICE, R.drawable.ic_ui_home_device, grey));
-        }
         if (phone && current.installed(this)) {
             indexSetting(R.string.safe_start,
                     "safe boot launch crash 安全启动 启动失败 崩溃", Page.DEVICE,
@@ -1538,12 +1523,7 @@ public final class SettingsActivity extends Activity {
     private void device() {
         title.setText(R.string.settings_device);
         Device current = Device.current(this);
-        LinearLayout g = group(null);
-        for (Device d : Device.listed()) {
-            boolean now = d == current;
-            String detail = d.system + " " + d.version + (now ? " · " + getString(R.string.settings_device_current) : "");
-            row(g, d.name, detail, v -> { if (!now) switchTo(d); });
-        }
+        LinearLayout g = null;
         if ((current == Device.PHONE && current.installed(this)) || current == Device.WATCH) g = group(null);
         if (current == Device.PHONE && current.installed(this))
             row(g, getString(R.string.safe_start), getString(R.string.safe_detail), v -> safeStart());

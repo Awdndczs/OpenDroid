@@ -5,3 +5,7 @@ app/jniLibs/**/*.so
 *.keystore
 __pycache__/
 *.pyc
+app/assets-prebuilt/
+app/signing/
+.gradle/
+local.properties
