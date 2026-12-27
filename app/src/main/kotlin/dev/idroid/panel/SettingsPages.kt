@@ -357,6 +357,18 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
         }
     }
 
+    Group {
+        ToggleRow(
+            s(R.string.settings_vulkan_compat),
+            summary = s(R.string.settings_vulkan_compat_detail),
+            checked = Gpu.vulkanCompat(context),
+        ) { on ->
+            Gpu.chooseVulkanCompat(context, on)
+            changed()
+        }
+        Note(s(R.string.display_next_boot))
+    }
+
     if (Gpu.carriesBundledDriver(context)) {
         val modes = Gpu.driverModes(context)
         val driver = Gpu.DriverMode.current(context).takeIf { modes.contains(it) } ?: Gpu.DriverMode.AUTO

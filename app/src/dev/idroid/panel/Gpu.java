@@ -241,6 +241,8 @@ final class Gpu {
                 // host's options (-v, --trace: a line for each command buffer), after
                 // the driver's, so that they can change them. Production boots omit -v.
                 List<String> cmd = a.command(libs, host, policy.turnip);
+                if (vulkanCompat(c))
+                    Collections.addAll(cmd, "--env", "IDROID_VULKAN_HIDE_FEEDBACK_LOOP=1");
                 cmd.addAll(hostFlags(home));
                 PhoneDisplay drawn = a.probe.cpuRendering() ? lighter : display;
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
@@ -836,6 +838,24 @@ final class Gpu {
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));
         return o;
+    }
+
+    /**
+     * A surface read in place is an attachment feedback loop: the driver reads the pages a pass
+     * writes, and when the driver cannot import them the read answers zero. iOS 27's glass is
+     * drawn from such reads, so it comes out blank or black. Hiding the extension makes the host
+     * copy the pages instead, and costs a pass over the surface.
+     */
+    private static final String VULKAN_COMPAT = "vulkan-compat";
+
+    static boolean vulkanCompat(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE)
+                .getBoolean(VULKAN_COMPAT, false);
+    }
+
+    static void chooseVulkanCompat(Context c, boolean on) {
+        c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit()
+                .putBoolean(VULKAN_COMPAT, on).apply();
     }
 
     /**

@@ -57,7 +57,9 @@ internal lateinit var appContext: Context
  * row simply reads blank and the miss is recorded for the crash log.
  */
 internal fun s(id: Int, vararg args: Any): String = try {
-    appContext.getString(id, *args)
+    // getString(id, Object...) always formats: a string that carries %1$s and gets no
+    // argument throws MissingFormatArgumentException. With no arguments read it as it is.
+    if (args.isEmpty()) appContext.getString(id) else appContext.getString(id, *args)
 } catch (error: Throwable) {
     Trace.mark("missing string 0x" + Integer.toHexString(id))
     ""
