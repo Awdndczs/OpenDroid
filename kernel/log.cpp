@@ -3,7 +3,9 @@
 #include "log.h"
 
 #include <sys/stat.h>
+#include <time.h>
 
+#include <atomic>
 #include <cstring>
 
 #include <cstdio>
@@ -90,6 +92,67 @@ void fatal(const char* fmt, ...) {
   vlogf(fmt, ap);
   va_end(ap);
   _exit(134);
+}
+
+}  // namespace idroid
+
+namespace idroid {
+
+int64_t mono_ns() {
+  timespec t{};
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return static_cast<int64_t>(t.tv_sec) * 1000000000LL + t.tv_nsec;
+}
+
+namespace {
+// A slot a trap: the thread, the call's name and its first two words, and when. Written
+// under a per-slot sequence number, so a dump never prints half of one call and half of the
+// one that took its place.
+struct TraceSlot {
+  std::atomic<uint64_t> seq{0};
+  int tid = 0;
+  const char* name = nullptr;
+  uint64_t a0 = 0, a1 = 0;
+  int64_t ns = 0;
+};
+constexpr uint32_t kTraceSlots = 2048;
+TraceSlot g_trace[kTraceSlots];
+std::atomic<uint32_t> g_trace_next{0};
+}  // namespace
+
+void trace_enter(int host_tid, const char* name, uint64_t a0, uint64_t a1) {
+  const uint32_t i = g_trace_next.fetch_add(1, std::memory_order_relaxed) % kTraceSlots;
+  TraceSlot& t = g_trace[i];
+  const uint64_t s = t.seq.load(std::memory_order_relaxed);
+  t.seq.store(s + 1, std::memory_order_relaxed);
+  t.tid = host_tid;
+  t.name = name;
+  t.a0 = a0;
+  t.a1 = a1;
+  t.ns = mono_ns();
+  t.seq.store(s + 2, std::memory_order_release);
+}
+
+void trace_dump(const char* why, int count) {
+  const uint32_t next = g_trace_next.load(std::memory_order_relaxed);
+  const uint32_t have = next < kTraceSlots ? next : kTraceSlots;
+  if (count > static_cast<int>(have)) count = static_cast<int>(have);
+  logf("ikernel: %s: the last %u traps entered, oldest first:", why, static_cast<unsigned>(count));
+  const int64_t now = mono_ns();
+  for (int k = count; k > 0; --k) {
+    const uint32_t i = (next - static_cast<uint32_t>(k)) % kTraceSlots;
+    const TraceSlot& t = g_trace[i];
+    const uint64_t s1 = t.seq.load(std::memory_order_acquire);
+    if (s1 == 0 || (s1 & 1)) continue;
+    const int tid = t.tid;
+    const char* name = t.name;
+    const uint64_t a0 = t.a0, a1 = t.a1;
+    const int64_t ns = t.ns;
+    if (t.seq.load(std::memory_order_acquire) != s1) continue;
+    const long ms = static_cast<long>((now - ns) / 1000000);
+    logf("ikernel:   tid %d %.3f s ago %s(%#llx, %#llx)", tid, static_cast<double>(ms) / 1000.0,
+         name ? name : "?", static_cast<unsigned long long>(a0), static_cast<unsigned long long>(a1));
+  }
 }
 
 }  // namespace idroid

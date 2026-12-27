@@ -34,6 +34,14 @@ void log_init();
 bool is_log_file(int fd, const char* path = nullptr);
 inline bool log_on(Log l) { return (g_log_mask & static_cast<uint32_t>(l)) != 0; }
 
+// The traps threads enter, the last few thousand kept: for when the guest stops and nothing
+// says where. A trap costs one slot here (an atomic write, no lock, no allocation).
+void trace_enter(int host_tid, const char* name, uint64_t a0, uint64_t a1);
+// The last `count` of them, oldest first, each with how long ago it was entered: what the
+// trace says after `why` (a hang, say).
+void trace_dump(const char* why, int count);
+int64_t mono_ns();
+
 void logf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void vlogf(const char* fmt, va_list ap);
 [[noreturn]] void fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

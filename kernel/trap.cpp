@@ -93,6 +93,7 @@ static void call(ucontext_t* uc) {
     int n = static_cast<int>(-static_cast<int64_t>(num));
     uint64_t a[9];
     for (int i = 0; i < 9; ++i) a[i] = x[i];
+    trace_enter(c.th ? c.th->host_tid : 0, mach_name(n), x[0], x[1]);
     ILOG(kEnter, "[%d] > mach %s(%#llx, %#llx, %#llx, %#llx, %#llx, %#llx)", c.th ? c.th->host_tid : 0, mach_name(n),
          (unsigned long long)x[0], (unsigned long long)x[1], (unsigned long long)x[2],
          (unsigned long long)x[3], (unsigned long long)x[4], (unsigned long long)x[5]);
@@ -116,6 +117,7 @@ static void call(ucontext_t* uc) {
   } else {
     for (int i = 0; i < 9; ++i) a[i] = x[i];
   }
+  trace_enter(c.th ? c.th->host_tid : 0, bsd_name(n), a[0], a[1]);
   ILOG(kEnter, "[%d] > %s(%#llx, %#llx, %#llx, %#llx)", c.th ? c.th->host_tid : 0, bsd_name(n),
        (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)a[2], (unsigned long long)a[3]);
   if (log_on(Log::kTrap) && log_on(Log::kCaller)) log_frames(c.th ? c.th->host_tid : 0, uc);

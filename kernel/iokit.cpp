@@ -3299,6 +3299,36 @@ Composer g_composer;
 
 std::mutex g_swaps_lock;
 std::condition_variable g_swaps_changed;
+namespace {
+// How many swaps the display has taken and when the last one was: a guest that hangs stops
+// swapping, and that is the one thing visible about it.
+std::atomic<uint32_t> g_disp_swaps{0};
+std::atomic<int64_t> g_last_swap_ns{0};
+
+// Once a display has drawn and then stops drawing, say so, with the traps entered last: a
+// guest hung inside a call otherwise leaves nothing but a still picture.
+void start_hang_watch() {
+  static std::atomic<bool> started{false};
+  bool expected = false;
+  if (!started.compare_exchange_strong(expected, true)) return;
+  std::thread([] {
+    int64_t said = 0;
+    for (;;) {
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+      const int64_t last = g_last_swap_ns.load(std::memory_order_relaxed);
+      if (!last) continue;
+      const int64_t now = mono_ns();
+      if (now - last < 12000000000LL) continue;
+      if (said && now - said < 30000000000LL) continue;
+      said = now;
+      logf("ikernel: hang: no swap for %.1f s (swap %u was the last)", static_cast<double>(now - last) / 1e9,
+           g_disp_swaps.load(std::memory_order_relaxed));
+      trace_dump("hang", 128);
+    }
+  }).detach();
+}
+}  // namespace
+
 std::deque<Swap> g_swaps;
 int g_swaps_pid = 0;  // the process whose thread shows them
 
@@ -7441,8 +7471,10 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           logf("ikernel: disp0 frame info %s", scalars[0] != 0 ? "on" : "off");
           frame_info_enable(scalars[0] != 0);
         } else if (selector == 4 && scalar_out >= 1) {  // SwapBegin -> swap id
-          static uint32_t swap_id = 0;
-          oscal[0] = ++swap_id;
+          const uint32_t swap_id = g_disp_swaps.fetch_add(1, std::memory_order_relaxed) + 1;
+          g_last_swap_ns.store(mono_ns(), std::memory_order_relaxed);
+          start_hang_watch();
+          oscal[0] = swap_id;
           home_cores::end();
           if (kIOS18) g_swaps_18.fetch_add(1, std::memory_order_relaxed);
           // A display that is created but never given a frame is a black screen with nothing
