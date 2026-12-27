@@ -700,7 +700,9 @@ final class FirmwareDownload {
         for (int w = 0; w < n; w++) {
             workers[w] = new Thread(() -> {
                 // One heap buffer per worker, shared by its HTTP reads and positional writes.
-                ByteBuffer buf = ByteBuffer.allocate(128 << 10);
+                // Many ranges at once means many buffers: the widest setting keeps half as much
+                // for each, which still fills a network's worth from a phone.
+                ByteBuffer buf = ByteBuffer.allocate(rangeConnections > 32 ? (64 << 10) : (128 << 10));
                 try {
                     for (int k; (k = next.getAndIncrement()) < todo.size(); ) {
                         if (stopped) throw new Stopped();

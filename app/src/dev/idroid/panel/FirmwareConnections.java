@@ -6,13 +6,14 @@ package dev.idroid.panel;
  * How many ranges of a firmware member are fetched at once. Apple's servers give one
  * connection only so much speed; a network where parallel range requests are throttled,
  * or a device that should not spend the battery on them, can choose fewer. The default
- * keeps the downloader's previous six ranges.
+ * keeps the downloader's previous six ranges; 256 is as many ranges as it will run, which
+ * a fast network can make good use of and a phone with little memory should not choose.
  */
 final class FirmwareConnections {
     /** The preference key, in the app's panel preferences. */
     static final String KEY = "firmware-connections";
     static final int DEFAULT = 6;
-    static final int[] CHOICES = {1, 2, 4, 6, 8};
+    static final int[] CHOICES = {1, 2, 4, 6, 8, 16, 32, 64, 128, 256};
 
     private FirmwareConnections() { }
 
