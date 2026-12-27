@@ -3,6 +3,13 @@
 
 package dev.idroid.panel
 
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.abs
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -152,8 +160,19 @@ private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, D
 private fun Home(refresh: Int) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    var tab by remember { mutableIntStateOf(0) }
     var route by remember { mutableStateOf<Route>(Route.Devices) }
+    val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+
+    // 0 is the devices and 1 the settings. Everything the drag touches writes this one number:
+    // the pages slide by it, the bar's slider sits on it, so the two always agree.
+    var pos by remember { mutableFloatStateOf(0f) }
+    var anchor by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val spec = remember { spring<Float>(stiffness = 380f, dampingRatio = 0.85f) }
+    fun settle(target: Float) {
+        val to = target.coerceIn(0f, 1f)
+        scope.launch { animate(pos, to, animationSpec = spec) { value, _ -> pos = value } }
+    }
 
     val backdrop = rememberLayerBackdrop()
     val barStyle = rememberBarGlassStyle(dark)
@@ -172,7 +191,35 @@ private fun Home(refresh: Int) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             Wallpaper(dark)
             when (val r = route) {
-                Route.Devices -> if (tab == 0) DevicesPage(refresh, dark) else SettingsScreen()
+                Route.Devices -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .draggable(
+                            state = rememberDraggableState { delta ->
+                                pos = (pos - delta / widthPx).coerceIn(0f, 1f)
+                            },
+                            orientation = Orientation.Horizontal,
+                            onDragStarted = { anchor = pos },
+                            onDragStopped = { velocity ->
+                                // A page turns only when the finger went 40% of the screen and was
+                                // still moving fast; otherwise it goes back where it was.
+                                val travel = abs(pos - anchor) * widthPx
+                                if (travel >= widthPx * 0.4f && abs(velocity) >= 900f) {
+                                    settle(if (velocity < 0f) 1f else 0f)
+                                } else {
+                                    settle(anchor)
+                                }
+                            },
+                        ),
+                ) {
+                    Box(Modifier.fillMaxSize().offset { IntOffset((-pos * widthPx).roundToInt(), 0) }) {
+                        DevicesPage(refresh, dark)
+                    }
+                    Box(Modifier.fillMaxSize().offset { IntOffset(((1f - pos) * widthPx).roundToInt(), 0) }) {
+                        SettingsScreen()
+                    }
+                }
                 Route.PickKind -> PickKindPage(dark, onBack = { route = Route.Devices }) {
                     route = Route.PickModel(it)
                 }
@@ -183,20 +230,21 @@ private fun Home(refresh: Int) {
                     route = Route.PickModel(r.kind)
                 }) {
                     route = Route.Devices
-                    tab = 0
+                    pos = 0f
                 }
             }
         }
 
         if (route == Route.Devices) {
             BottomBar(
-                tab = tab,
+                progress = pos,
                 dark = dark,
                 backdrop = backdrop,
                 effects = effects,
-                onSelect = { tab = it },
+                onDrag = { pos = it },
+                onSettle = { settle(it.toFloat()) },
                 onAdd = {
-                    tab = 0
+                    pos = 0f
                     route = Route.PickKind
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -532,11 +580,12 @@ private val BarTabs = listOf("devices" to BarGlyph.Devices, "settings" to BarGly
 
 @Composable
 private fun BottomBar(
-    tab: Int,
+    progress: Float,
     dark: Boolean,
     backdrop: LayerBackdrop,
     effects: GlassEffectScope.() -> Unit,
-    onSelect: (Int) -> Unit,
+    onDrag: (Float) -> Unit,
+    onSettle: (Int) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -550,23 +599,15 @@ private fun BottomBar(
         listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.04f)),
     )
 
-    // One owner for the slider's x: the Animatable. A drag writes a value that starts at exactly
-    // the pill's own, and a release snaps that same value in before the spring, so the pill can
-    // never flash somewhere else on the way to where the finger left it.
+    // The slider is the page position in bar units: it is not animated here at all, so dragging it
+    // and sliding the pages are the same gesture seen twice.
     val itemWidthPx = with(LocalDensity.current) { BarMetrics.ItemWidth.toPx() }
-    val pill = remember { Animatable(itemWidthPx * tab.coerceIn(0, 1)) }
-    val pillSpec = remember { spring<Float>(stiffness = 380f, dampingRatio = 0.85f) }
+    val sliderX = progress.coerceIn(0f, 1f) * itemWidthPx
+    val current = if (progress >= 0.5f) 1 else 0
+    val progressState = rememberUpdatedState(progress)
+
     var dragging by remember { mutableStateOf(false) }
-    var dragX by remember { mutableFloatStateOf(0f) }
-    var settling by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val sliderX = if (dragging) dragX else pill.value
-
-    // A slot picked by a tap springs over on its own; a release after a drag is handled below.
-    LaunchedEffect(tab, itemWidthPx) {
-        if (!dragging && !settling) pill.animateTo(itemWidthPx * tab.coerceIn(0, 1), pillSpec)
-    }
-
+    var dragPx by remember { mutableFloatStateOf(0f) }
     var pressed by remember { mutableStateOf(false) }
     val sliderScale by animateFloatAsState(
         targetValue = if (pressed) 0.91f else 1f,
@@ -605,35 +646,23 @@ private fun BottomBar(
                 }
                 .pointerInput(itemWidthPx) {
                     detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragPx = progressState.value.coerceIn(0f, 1f) * itemWidthPx
+                            dragging = true
+                        },
                         onDragEnd = {
-                            val end = dragX
-                            val target = if (end >= itemWidthPx / 2f) 1 else 0
-                            settling = true
-                            scope.launch {
-                                pill.snapTo(end)   // the value the finger left it at
-                                dragging = false
-                                pill.animateTo(itemWidthPx * target, pillSpec)
-                                settling = false
-                            }
-                            onSelect(target)
+                            dragging = false
+                            onSettle(if (dragPx >= itemWidthPx / 2f) 1 else 0)
                         },
                         onDragCancel = {
-                            val end = dragX
-                            settling = true
-                            scope.launch {
-                                pill.snapTo(end)
-                                dragging = false
-                                pill.animateTo(itemWidthPx * tab.coerceIn(0, 1), pillSpec)
-                                settling = false
-                            }
+                            dragging = false
+                            onSettle(if (dragPx >= itemWidthPx / 2f) 1 else 0)
                         },
                         onHorizontalDrag = { change, drag ->
                             change.consume()
-                            if (!dragging) {
-                                dragging = true
-                                dragX = pill.value   // where the pill actually is, not where tab says
-                            }
-                            dragX = (dragX + drag).coerceIn(0f, itemWidthPx)
+                            if (!dragging) dragPx = progressState.value.coerceIn(0f, 1f) * itemWidthPx
+                            dragPx = (dragPx + drag).coerceIn(0f, itemWidthPx)
+                            onDrag(dragPx / itemWidthPx)
                         },
                     )
                 }
@@ -662,11 +691,11 @@ private fun BottomBar(
                         CapsuleItem(
                             label = labels[index],
                             glyph = glyph,
-                            selected = tab == index,
+                            selected = current == index,
                             dimmed = pressed,
                             dark = dark,
                             width = BarMetrics.ItemWidth,
-                            onClick = { onSelect(index) },
+                            onClick = { onSettle(index) },
                         )
                     }
                 }
