@@ -454,25 +454,75 @@ final class GuestFiles {
      * deep framebuffer, RGB10A8_2P_XR10 with its alpha in a plane of its own, whose pipelines
      * read that plane in place, which a GPU without VK_EXT_attachment_feedback_loop_layout
      * cannot (backboardd aborts), and whose 10-bit words the display shows as 8-bit ones.
-     * A file there with the key is left as it is.
+     * A file there with the key is left as it is — unless the key says true: cfprefsd writes
+     * the file again from what iOS itself holds, and a guest that once wanted a deep framebuffer
+     * (HDR, extended range) leaves the key true there. Then the file is rewritten false.
      */
     private static void shallowFramebuffer(File root) {
         File f = new File(root, "private/var/Managed Preferences/mobile/.GlobalPreferences.plist");
         String key = "CAEnableDeepFramebuffer";
         try {
-            if (f.exists() && new String(readAll(f), java.nio.charset.StandardCharsets.ISO_8859_1).contains(key)) return;
+            if (f.exists()) {
+                String text = new String(readAll(f), java.nio.charset.StandardCharsets.ISO_8859_1);
+                int at = text.indexOf("<key>" + key + "</key>");
+                if (at >= 0) {
+                    // The value is the next tag after the key, whatever the file has there.
+                    int valueAt = at + "<key>".length() + key.length() + "</key>".length();
+                    String rest = text.substring(valueAt);
+                    int trueAt = rest.indexOf("<true/>");
+                    int nextKey = rest.indexOf("<key>");
+                    if (trueAt >= 0 && (nextKey < 0 || trueAt < nextKey)) {
+                        Log.i(TAG, "the framebuffer's depth was deep: set false again");
+                        write(f, text.substring(0, valueAt) + rest.replaceFirst("<true/>", "<false/>"));
+                        return;
+                    }
+                    return;
+                }
+                if (text.contains(key)) {
+                    Log.i(TAG, "the framebuffer's depth is written another way: left as it is");
+                    return;
+                }
+            }
             if (!f.getParentFile().isDirectory() && !f.getParentFile().mkdirs()) throw new IOException("no " + f.getParent());
             String plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                     + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                     + "<plist version=\"1.0\">\n<dict>\n\t<key>" + key + "</key>\n\t<false/>\n</dict>\n</plist>\n";
-            File fresh = new File(f.getPath() + ".new");
-            try (OutputStream out = new FileOutputStream(fresh)) {
-                out.write(plist.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            }
-            fresh.setReadable(true, false);
-            if (!fresh.renameTo(f)) throw new IOException("cannot put " + f + " in place");
+            write(f, plist);
         } catch (IOException e) {
             Log.w(TAG, "cannot set the framebuffer's depth", e);
+        }
+    }
+
+    private static void write(File f, String text) throws IOException {
+        File fresh = new File(f.getPath() + ".new");
+        try (OutputStream out = new FileOutputStream(fresh)) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        fresh.setReadable(true, false);
+        if (!fresh.renameTo(f)) throw new IOException("cannot put " + f + " in place");
+    }
+
+    /**
+     * The framebuffer's depth as the guest's file has it, for the log: "false", "true" or "none".
+     * A deep one is what makes iOS's glass come out wrong on a GPU that cannot read a plane in
+     * place, so the next report tells which it was.
+     */
+    static String framebufferDepth(File root) {
+        File f = new File(root, "private/var/Managed Preferences/mobile/.GlobalPreferences.plist");
+        if (!f.isFile()) return "none";
+        try {
+            String text = new String(readAll(f), java.nio.charset.StandardCharsets.ISO_8859_1);
+            int at = text.indexOf("CAEnableDeepFramebuffer");
+            if (at < 0) return "absent";
+            String tail = text.substring(at);
+            int close = tail.indexOf("</key>");
+            if (close < 0) return "unreadable";
+            String value = tail.substring(close);
+            if (value.contains("<true/>")) return "true";
+            if (value.contains("<false/>")) return "false";
+            return "unreadable";
+        } catch (IOException e) {
+            return "unreadable";
         }
     }
 

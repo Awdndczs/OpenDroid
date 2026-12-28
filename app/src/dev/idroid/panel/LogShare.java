@@ -185,7 +185,9 @@ final class LogShare {
         s.append("  tree: ").append(tree == null ? "(none)" : tree).append('\n');
         Device d = Device.current(c);
         s.append("  chosen: ").append(d.model).append(' ').append(d.version)
-                .append(" expected tree: ").append(d.deviceTree()).append("\n\n");
+                .append(" expected tree: ").append(d.deviceTree()).append('\n');
+        // A deep one is what leaves iOS's glass wrong on a GPU that cannot read a plane in place.
+        s.append("  framebuffer deep: ").append(GuestFiles.framebufferDepth(d.home(c))).append("\n\n");
         return s.toString();
     }
 
