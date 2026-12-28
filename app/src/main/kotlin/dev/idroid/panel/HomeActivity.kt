@@ -646,13 +646,15 @@ private fun GuestScreen(install: Instances.Instance, onClose: () -> Unit) {
             Text(string(R.string.home_devices), style = MiuixTheme.textStyles.footnote1, color = Color.White)
         }
 
+        // While it starts, the screen is simply what the system draws (nothing yet): no card.
+        // Only an end with a reason worth reading gets one.
         val message = when (livePhase) {
-            GuestPane.Phase.STARTING -> string(R.string.home_starting)
+            GuestPane.Phase.STARTING -> null
+            GuestPane.Phase.RUNNING -> null
             GuestPane.Phase.SETUP -> string(R.string.home_setup_needed)
             GuestPane.Phase.NO_FIRMWARE -> string(R.string.first_boot_no_firmware)
             GuestPane.Phase.FAILED -> string(R.string.status_failed)
             GuestPane.Phase.ENDED -> string(R.string.home_off)
-            GuestPane.Phase.RUNNING -> null
         }
         if (message != null) {
             Column(
