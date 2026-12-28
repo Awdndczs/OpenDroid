@@ -472,4 +472,8 @@
     <string name="home_installed">Installed</string>
     <string name="home_not_installed">Not installed</string>
     <string name="home_no_firmware">No firmware listed</string>
+    <string name="home_starting">Starting…</string>
+    <string name="home_retry">Try again</string>
+    <string name="home_off">The system is off</string>
+    <string name="home_setup_needed">Setup is not finished for this one</string>
 </resources>

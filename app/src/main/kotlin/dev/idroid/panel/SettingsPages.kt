@@ -1281,10 +1281,26 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         val key = SileoBootstrap.ENABLED + current.model
         val tweaksKey = SileoBootstrap.TWEAKS_ENABLED + current.model
         val there = SileoBootstrap.isInstalled(java.io.File(home, "root")) || SileoDownload.ready(SileoDownload.dir(home))
+        // The switch does its own work here: a bootstrap that is not there yet is fetched, and
+        // the setting comes on when both parts are, so tapping it never leaves this page.
+        var busy by remember { mutableIntStateOf(-1) }       // percent being fetched, or -1
+        var asking by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf<String?>(null) }
         val sileoOn = there && panelPrefs.getBoolean(key, false)
         Group {
-            ToggleRow(s(R.string.settings_sileo), summary = s(R.string.settings_sileo_detail), checked = sileoOn) {
-                bridge(context, "DEVICE")
+            ToggleRow(
+                s(R.string.settings_sileo),
+                summary = if (busy >= 0) s(R.string.settings_sileo_downloading, busy)
+                else s(R.string.settings_sileo_detail),
+                checked = sileoOn,
+                enabled = busy < 0,
+            ) { on ->
+                if (!on) {
+                    panelPrefs.edit().putBoolean(key, false).putBoolean(tweaksKey, false).apply()
+                    changed()
+                } else {
+                    asking = true
+                }
             }
             if (sileoOn) {
                 ToggleRow(
@@ -1297,6 +1313,38 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 }
             }
             Note(s(R.string.display_next_boot))
+        }
+        if (asking) MessageDialog(
+            title = s(R.string.settings_sileo_confirm),
+            body = s(R.string.settings_sileo_warning),
+            confirm = s(R.string.settings_sileo_enable),
+            onDismiss = { asking = false },
+        ) {
+            asking = false
+            if (there) {
+                panelPrefs.edit().putBoolean(key, true).apply()
+                changed()
+            } else if (context is Activity) {
+                busy = 0
+                SileoEnable.download(context, home,
+                    progress = { busy = it },
+                    done = { why ->
+                        busy = -1
+                        if (why == null) {
+                            panelPrefs.edit().putBoolean(key, true).apply()
+                            changed()
+                        } else {
+                            failed = why
+                        }
+                    })
+            }
+        }
+        failed?.let { why ->
+            MessageDialog(
+                title = s(R.string.settings_sileo),
+                body = s(R.string.settings_sileo_download_failed, why),
+                onDismiss = { failed = null },
+            )
         }
     }
 

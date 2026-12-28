@@ -95,6 +95,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.unit.sp
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -177,11 +183,21 @@ private fun Home(refresh: Int) {
 
     var crash by remember { mutableStateOf(CrashGuard.last(context)) }
 
+    // The system on screen, inside this window: its own page of the home, not a task that
+    // opens over it. Set when a device is opened and cleared when the player goes back.
+    var open by remember { mutableStateOf<Instances.Instance?>(null) }
+    // Installs made, opened or removed while the home stayed on screen: the list and the
+    // settings are built again by these.
+    var listTick by remember { mutableIntStateOf(0) }
+    var settingsTick by remember { mutableIntStateOf(0) }
+
     val backdrop = rememberLayerBackdrop()
     val barStyle = rememberBarGlassStyle(dark)
     val effects = remember(barStyle) { barGlassEffects(barStyle) }
 
-    BackHandler(enabled = route != Route.Devices) {
+    BackHandler(enabled = open != null) { open = null }
+
+    BackHandler(enabled = open == null && route != Route.Devices) {
         route = when (val r = route) {
             is Route.PickVersion -> Route.PickModel(r.kind)
             is Route.PickModel -> Route.PickKind
@@ -217,10 +233,23 @@ private fun Home(refresh: Int) {
                         ),
                 ) {
                     Box(Modifier.fillMaxSize().offset { IntOffset((-pos * widthPx).roundToInt(), 0) }) {
-                        DevicesPage(refresh, dark)
+                        DevicesPage(
+                            refresh = refresh + listTick,
+                            dark = dark,
+                            onOpen = { install ->
+                                openInstall(context, install)
+                                open = install
+                            },
+                            onSettings = { install ->
+                                // Its settings are the ones on the next page, for that install.
+                                Instances.activate(context.applicationContext, install.id)
+                                settingsTick++
+                                settle(1f)
+                            },
+                        )
                     }
                     Box(Modifier.fillMaxSize().offset { IntOffset(((1f - pos) * widthPx).roundToInt(), 0) }) {
-                        SettingsScreen()
+                        key(settingsTick) { SettingsScreen() }
                     }
                 }
                 Route.PickKind -> PickKindPage(dark, onBack = { route = Route.Devices }) {
@@ -231,14 +260,16 @@ private fun Home(refresh: Int) {
                 }
                 is Route.PickVersion -> PickVersionPage(r.kind, r.model, dark, onBack = {
                     route = Route.PickModel(r.kind)
-                }) {
+                }) { made ->
                     route = Route.Devices
                     pos = 0f
+                    listTick++
+                    open = made
                 }
             }
         }
 
-        if (route == Route.Devices) {
+        if (route == Route.Devices && open == null) {
             BottomBar(
                 progress = pos,
                 dark = dark,
@@ -252,6 +283,13 @@ private fun Home(refresh: Int) {
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+
+        open?.let { install ->
+            GuestScreen(install, onClose = {
+                open = null
+                listTick++
+            })
         }
 
         crash?.let { text ->
@@ -277,7 +315,7 @@ private fun Wallpaper(dark: Boolean) {
 }
 
 @Composable
-private fun DevicesPage(refresh: Int, dark: Boolean) {
+private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance) -> Unit, onSettings: (Instances.Instance) -> Unit) {
     val context = LocalContext.current
     // Installed: one card per install, so two iPhones (18.6.1 and 27.2.1) both have one.
     val installed = remember(refresh) {
@@ -319,8 +357,8 @@ private fun DevicesPage(refresh: Int, dark: Boolean) {
                         install = install,
                         dark = dark,
                         isCurrent = install.id == current,
-                        onClick = { boot(context, install.id) },
-                        onLongClick = { settings(context, install.id) },
+                        onClick = { onOpen(install) },
+                        onLongClick = { onSettings(install) },
                     )
                 }
             }
@@ -482,7 +520,7 @@ private fun PickModelPage(kind: Device, dark: Boolean, onBack: () -> Unit, onPic
 }
 
 @Composable
-private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
+private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: () -> Unit, onDone: (Instances.Instance) -> Unit) {
     val context = LocalContext.current
     // The newest first; a note under a version says what it does here, as the picker says it.
     val versions = remember(kind, model) {
@@ -516,8 +554,7 @@ private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: 
                     subtitle = note?.first,
                     noteColor = note?.second,
                 ) {
-                    install(context, kind, model, entry)
-                    onDone()
+                    onDone(install(context, kind, model, entry))
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -552,6 +589,112 @@ private fun versionNote(
 // ---- going somewhere ----
 
 /** The name a card shows: an iPhone by its model, the others by their kind. */
+/**
+ * A system on the home's own screen: the panel is this page's view, so it is not a task that
+ * opens over the devices. Back (the chip, or Android's) leaves the system running and returns
+ * to the devices; a system of another install ends when one is opened, because only one runs.
+ */
+@Composable
+private fun GuestScreen(install: Instances.Instance, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+    var generation by remember(install.id) { mutableIntStateOf(0) }
+    var phase by remember(install.id, generation) { mutableStateOf(GuestPane.Phase.STARTING) }
+    val pane = remember(install.id, generation) {
+        if (activity == null) null else GuestPane.of(activity, install.id, fresh = generation > 0)
+    }
+    val livePhase by rememberUpdatedState(phase)
+
+    DisposableEffect(pane) {
+        pane?.onPhase = { phase = it }
+        pane?.onRestart = { generation++ }
+        pane?.start()
+        onDispose {
+            pane?.onPhase = null
+            pane?.onRestart = null
+        }
+    }
+
+    // iOS draws its own screen, edges to edge: Android's bars would sit on top of it.
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (pane != null) {
+            AndroidView(factory = { pane.panel }, modifier = Modifier.fillMaxSize())
+        }
+
+        // The way back, over the system's own picture.
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(10.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(onClick = onClose)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("‹", style = MiuixTheme.textStyles.title3, color = Color.White)
+            Spacer(Modifier.width(4.dp))
+            Text(string(R.string.home_devices), style = MiuixTheme.textStyles.footnote1, color = Color.White)
+        }
+
+        val message = when (livePhase) {
+            GuestPane.Phase.STARTING -> string(R.string.home_starting)
+            GuestPane.Phase.SETUP -> string(R.string.home_setup_needed)
+            GuestPane.Phase.NO_FIRMWARE -> string(R.string.first_boot_no_firmware)
+            GuestPane.Phase.FAILED -> string(R.string.status_failed)
+            GuestPane.Phase.ENDED -> string(R.string.home_off)
+            GuestPane.Phase.RUNNING -> null
+        }
+        if (message != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(32.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(message, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (livePhase == GuestPane.Phase.SETUP) {
+                        ActionChip(string(R.string.settings_title)) {
+                            context.startActivity(Intent(context, SetupActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    } else if (livePhase != GuestPane.Phase.STARTING) {
+                        ActionChip(string(R.string.home_retry)) { generation++ }
+                    }
+                    ActionChip(string(R.string.home_devices), onClose)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionChip(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(MiuixTheme.colorScheme.primary)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+    ) {
+        Text(label, style = MiuixTheme.textStyles.button, color = Color.White)
+    }
+}
+
 private fun installName(install: Instances.Instance): String {
     val kind = Instances.kind(install)
     if (kind != Device.PHONE) return kind.name
@@ -564,28 +707,24 @@ private fun installSystem(install: Instances.Instance): String {
     return kind.system + " " + install.version.ifEmpty { kind.version }
 }
 
-private fun boot(context: Context, id: String) {
-    val app = context.applicationContext
-    Instances.activate(app, id)
-    context.startActivity(Intent(context, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-}
-
-private fun settings(context: Context, id: String) {
-    Instances.activate(context.applicationContext, id)
-    context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+/**
+ * Opening a device makes its install the one the app is: the screen itself is the home's next
+ * page, booted there by [GuestPane] — a system of another install ends first, so picking a
+ * second iPhone switches to it instead of opening beside the first.
+ */
+private fun openInstall(context: Context, install: Instances.Instance) {
+    Instances.activate(context.applicationContext, install.id)
 }
 
 /** The install is made and the app opened: the guide (Setup) takes it from the firmware on. */
-private fun install(context: Context, kind: Device, model: String, entry: Ipsw.Entry) {
+private fun install(context: Context, kind: Device, model: String, entry: Ipsw.Entry): Instances.Instance {
     val app = context.applicationContext
-    val made = if (kind == Device.PHONE) {
+    return if (kind == Device.PHONE) {
         Instances.create(app, Device.PHONE, model, entry.version, entry.build, entry.bytes, entry.url,
             Device.panelSpec(model))
     } else {
         Instances.create(app, kind, kind.model, kind.version, kind.build, 0, null, null)
     }
-    boot(context, made.id)
 }
 
 // ---- the bar: the reference app's floating capsule, to the pixel, with a ball to add ----
