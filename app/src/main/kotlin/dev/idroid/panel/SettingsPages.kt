@@ -868,13 +868,13 @@ internal fun SupportPage(context: Context, sheets: Sheets) {
                 0,
             ) { which ->
                 val url = if (which == 0) {
-                    android.net.Uri.parse(SettingsActivity.SOURCE + "/issues/new").buildUpon()
+                    android.net.Uri.parse("https://github.com/" + UpdateCheck.REPO + "/issues/new").buildUpon()
                         .appendQueryParameter("template", "bug.yml")
                         .appendQueryParameter("version", version)
                         .appendQueryParameter("device", device)
                         .build().toString()
                 } else {
-                    SettingsActivity.SOURCE + "/issues/new/choose"
+                    "https://github.com/" + UpdateCheck.REPO + "/issues/new/choose"
                 }
                 UpdateCheck.open(context, url)
             }
@@ -1076,8 +1076,8 @@ internal fun AboutPage(context: Context, sheets: Sheets, changed: () -> Unit, go
     }
     Plain(s(R.string.about_body))
     Group {
-        SettingRow(s(R.string.about_source), summary = "github.com/" + UpdateCheck.REPO) { UpdateCheck.open(context, SettingsActivity.SOURCE) }
-        SettingRow(s(R.string.about_releases)) { UpdateCheck.open(context, SettingsActivity.SOURCE + "/releases") }
+        SettingRow(s(R.string.about_source), summary = "github.com/" + UpdateCheck.REPO) { UpdateCheck.open(context, "https://github.com/" + UpdateCheck.REPO) }
+        SettingRow(s(R.string.about_releases)) { UpdateCheck.open(context, "https://github.com/" + UpdateCheck.REPO + "/releases") }
         SettingRow(s(R.string.settings_licenses)) { go(SettingPage.Licenses) }
     }
     Plain(s(R.string.about_firmware))
@@ -1278,9 +1278,9 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
 
     if (current == Device.PHONE) {
         val home = Kernel.home(context)
-        val key = SileoBootstrap.ENABLED + current.model
-        val tweaksKey = SileoBootstrap.TWEAKS_ENABLED + current.model
-        val there = SileoBootstrap.isInstalled(java.io.File(home, "root")) || SileoDownload.ready(SileoDownload.dir(home))
+        val key = PackageBootstrap.ENABLED + current.model
+        val tweaksKey = PackageBootstrap.TWEAKS_ENABLED + current.model
+        val there = PackageBootstrap.isInstalled(java.io.File(home, "root")) || PackageDownload.ready(PackageDownload.dir(home))
         // The switch does its own work here: a bootstrap that is not there yet is fetched, and
         // the setting comes on when both parts are, so tapping it never leaves this page.
         var busy by remember { mutableIntStateOf(-1) }       // percent being fetched, or -1
@@ -1289,9 +1289,9 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         val sileoOn = there && panelPrefs.getBoolean(key, false)
         Group {
             ToggleRow(
-                s(R.string.settings_sileo),
-                summary = if (busy >= 0) s(R.string.settings_sileo_downloading, busy)
-                else s(R.string.settings_sileo_detail),
+                s(R.string.settings_packages),
+                summary = if (busy >= 0) s(R.string.settings_packages_downloading, busy)
+                else s(R.string.settings_packages_detail),
                 checked = sileoOn,
                 enabled = busy < 0,
             ) { on ->
@@ -1315,9 +1315,9 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
             Note(s(R.string.display_next_boot))
         }
         if (asking) MessageDialog(
-            title = s(R.string.settings_sileo_confirm),
-            body = s(R.string.settings_sileo_warning),
-            confirm = s(R.string.settings_sileo_enable),
+            title = s(R.string.settings_packages_confirm),
+            body = s(R.string.settings_packages_warning),
+            confirm = s(R.string.settings_packages_enable),
             onDismiss = { asking = false },
         ) {
             asking = false
@@ -1326,7 +1326,7 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 changed()
             } else if (context is Activity) {
                 busy = 0
-                SileoEnable.download(context, home,
+                PackageEnable.download(context, home,
                     progress = { busy = it },
                     done = { why ->
                         busy = -1
@@ -1341,8 +1341,8 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         }
         failed?.let { why ->
             MessageDialog(
-                title = s(R.string.settings_sileo),
-                body = s(R.string.settings_sileo_download_failed, why),
+                title = s(R.string.settings_packages),
+                body = s(R.string.settings_packages_download_failed, why),
                 onDismiss = { failed = null },
             )
         }

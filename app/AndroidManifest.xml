@@ -114,7 +114,7 @@
             android:screenOrientation="portrait" />
         <provider
             android:name=".WatchSettings"
-            android:authorities="dev.idroid.panel.watchsettings"
+            android:authorities="${applicationId}.watchsettings"
             android:exported="false" />
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
@@ -125,7 +125,7 @@
         <!-- What iOS's AirDrop shares, to Quick Share (GuestAirDrop). -->
         <provider
             android:name=".AirDropProvider"
-            android:authorities="dev.idroid.panel.airdrop"
+            android:authorities="${applicationId}.airdrop"
             android:exported="false"
             android:grantUriPermissions="true" />
         <provider

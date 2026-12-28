@@ -23,14 +23,17 @@ import java.util.Locale;
  * Not exported: the intent grants the files it names.
  */
 public final class AirDropProvider extends ContentProvider {
-    private static final String AUTHORITY = "dev.idroid.panel.airdrop";
+    /** This app's own, not the upstream package's: both can be installed side by side. */
+    static String authority(Context c) {
+        return c.getPackageName() + ".airdrop";
+    }
 
     static File dir(Context c) {
         return new File(c.getCacheDir(), "airdrop");
     }
 
-    static Uri uri(File f) {
-        return new Uri.Builder().scheme("content").authority(AUTHORITY)
+    static Uri uri(Context c, File f) {
+        return new Uri.Builder().scheme("content").authority(authority(c))
                 .appendPath(f.getParentFile().getName()).appendPath(f.getName()).build();
     }
 

@@ -177,7 +177,7 @@ final class GuestAirDrop {
             return;
         }
         try {
-            Intent intent = intent(share);
+            Intent intent = intent(context, share);
             ui.post(() -> {
                 boolean opened = open(panel, intent);
                 handler.post(() -> answer(share, opened));
@@ -198,7 +198,7 @@ final class GuestAirDrop {
     }
 
     /** What sends all of the share; throws if a part of it cannot be sent. */
-    static Intent intent(File share) throws IOException {
+    static Intent intent(Context context, File share) throws IOException {
         File text = new File(share, ".text");
         if (Files.isSymbolicLink(share.toPath()) || Files.isSymbolicLink(text.toPath()))
             throw new IOException("a symbolic link");
@@ -214,7 +214,7 @@ final class GuestAirDrop {
             if (f.equals(text)) continue;
             if (!f.isFile() || Files.isSymbolicLink(f.toPath()) || f.getName().startsWith("."))
                 throw new IOException("not a file: " + f.getName());
-            uris.add(AirDropProvider.uri(f));
+            uris.add(AirDropProvider.uri(context, f));
             type = common(type, AirDropProvider.mime(f.getName()));
         }
         Intent intent = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
