@@ -427,8 +427,7 @@ final class GuestFiles {
     private static void registry(Context c, File root) {
         File fwprep = new File(c.getApplicationInfo().nativeLibraryDir, "libfwprep.so");
         if (!fwprep.exists()) return;
-        String treeName = Device.current(c).deviceTree();
-        File tree = treeName == null ? null : new File(FirmwareDownload.dir(c), treeName);
+        File tree = Device.treeFile(c);
         java.util.List<String> cmd = new java.util.ArrayList<>(
                 Arrays.asList(fwprep.getPath(), "registry", "-root", root.getPath()));
         if (tree != null && tree.exists()) cmd.add(tree.getPath());

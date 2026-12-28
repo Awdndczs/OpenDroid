@@ -200,6 +200,32 @@ enum Device {
         return members[0].substring(members[0].lastIndexOf('/') + 1);
     }
 
+    /**
+     * The device tree this install's firmware has, on disk. The name the download kept is tried
+     * first; a root made by a flow that carried the kind's default members instead (an install
+     * of another model of the same kind) has a name that is not there, and the firmware
+     * directory's one tree is the answer. Null when it cannot be told: two trees or none.
+     */
+    static File treeFile(Context c) {
+        Device d = Device.current(c);
+        File dir = FirmwareDownload.dir(c);
+        String name = d.deviceTree();
+        if (name != null) {
+            File f = new File(dir, name);
+            if (f.isFile()) return f;
+        }
+        File[] files = dir.listFiles();
+        File only = null;
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile() || !f.getName().startsWith("DeviceTree.") || !f.getName().endsWith(".im4p")) continue;
+                if (only != null) return null;
+                only = f;
+            }
+        }
+        return only;
+    }
+
     /** The App cryptex member name in the IPSW, or null when the firmware has none. */
     String appCryptex() {
         if (members == null) return null;

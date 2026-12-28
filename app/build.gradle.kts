@@ -62,8 +62,8 @@ android {
         applicationId = "dev.idroid.open"
         minSdk = 26
         targetSdk = 37
-        versionCode = 769
-        versionName = "0.12.769"
+        versionCode = 770
+        versionName = "0.12.770"
     }
 
     sourceSets["main"].apply {
@@ -72,7 +72,9 @@ android {
         res.srcDirs("res")
         // assets-prebuilt holds what the reference package's assets/ has, put there by
         // scripts/build-gradle.sh before the build.
-        assets.srcDirs("assets", "assets-prebuilt")
+        // assets-prebuilt holds the reference package's assets/ directory itself, so its
+        // children are the APK's assets' children: point at it, not at its parent.
+        assets.srcDirs("assets", "assets-prebuilt/assets")
         jniLibs.srcDirs("jniLibs")
     }
 

@@ -53,6 +53,16 @@ final class LogShare {
                     + "\n\n" + firmware(c, home) + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
+            // A boot can run from an install's own directory: its GPU log is not the one beside files/.
+            File[] instances = new File(home, "instances").listFiles();
+            if (instances != null) {
+                Arrays.sort(instances);
+                for (File d : instances) {
+                    if (!d.isDirectory()) continue;
+                    for (String name : LOGS)
+                        tail(out, "instances/" + d.getName() + "/" + name, new File(d, name), LOG_TAIL);
+                }
+            }
             tail(out, PREVIOUS, new File(home, PREVIOUS), PREVIOUS_BYTES);
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
@@ -187,7 +197,13 @@ final class LogShare {
         s.append("  chosen: ").append(d.model).append(' ').append(d.version)
                 .append(" expected tree: ").append(d.deviceTree()).append('\n');
         // A deep one is what leaves iOS's glass wrong on a GPU that cannot read a plane in place.
-        s.append("  framebuffer deep: ").append(GuestFiles.framebufferDepth(d.home(c))).append("\n\n");
+        File at = d.home(c);
+        s.append("  framebuffer deep: ").append(GuestFiles.framebufferDepth(at)).append('\n');
+        s.append("  home: ").append(at.getPath())
+                .append(" free ").append(at.getUsableSpace() >> 20).append(" MiB\n");
+        s.append("  Metal bundle: ").append(new File(at,
+                "root/System/Library/Extensions/reims-graphics.bundle/reims-graphics").exists() ? "yes" : "no")
+                .append("\n\n");
         return s.toString();
     }
 

@@ -206,23 +206,42 @@ final class Gpu {
      */
     static List<String> start(Context c, File home, PhoneDisplay display, PhoneDisplay lighter,
             boolean enableCamera, Runnable beforeOptions) {
-        if (!supportsHost()) return Collections.emptyList();
+        if (!supportsHost()) {
+            Log.w(TAG, "no GPU host: this Android is below the one it needs");
+            return Collections.emptyList();
+        }
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
-        if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
+        if (!host.exists()) {
+            Log.w(TAG, "no GPU host: the APK has no " + HOST);
+            return Collections.emptyList();
+        }
+        if (new File(home, "no-gpu").exists()) {
+            Log.i(TAG, "no GPU host: no-gpu beside the root, drawing on the CPU");
+            return Collections.emptyList();
+        }
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
+        Log.i(TAG, "GPU host: starting beside " + home);
         try {
             DriverPolicy policy = DriverPolicy.current(c, home);
             Device device = policy.device;
             File bundleDst = new File(home, "root/System/Library/Extensions/reims-graphics.bundle");
             String bundleAsset = device == Device.WATCH ? WATCH_BUNDLE : device == Device.MAC ? MAC_BUNDLE : BUNDLE;
             if (device.tvos()) {
-                if (!installTvBundle(c, new File(dir, "watch.bundle"), bundleDst)) return Collections.emptyList();
-            } else if (!installBundle(c, bundleAsset, bundleDst)) {
-                boolean hasMacBundle = device == Device.MAC
-                        && new File(bundleDst, "Contents/MacOS/reims-graphics").exists();
-                if (!hasMacBundle) return Collections.emptyList();
+                if (!installTvBundle(c, new File(dir, "watch.bundle"), bundleDst)) {
+                    Log.w(TAG, "no GPU host: tvOS's Metal bundle could not be made");
+                    return Collections.emptyList();
+                }
+            } else if (!installBundle(c, bundleAsset, bundleDst)
+                    && !new File(bundleDst, "reims-graphics").exists()
+                    && !new File(bundleDst, "Contents/MacOS/reims-graphics").exists()) {
+                // Nothing came out of the APK and nothing is on disk: the build's assets are
+                // somewhere else in the package (a doubled assets/ level). Say so, and boot
+                // without the host rather than with a bundle the guest cannot run.
+                Log.w(TAG, "no GPU host: " + bundleAsset + " did not install into " + bundleDst
+                        + " (home " + home + ")");
+                return Collections.emptyList();
             }
             invalidateStaleCache(c, dir, host, bundleDst);
             // Inspect the previous boot's log before clearing it (preferTurnip).
