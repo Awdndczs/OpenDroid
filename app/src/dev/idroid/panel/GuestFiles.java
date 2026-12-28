@@ -49,9 +49,12 @@ final class GuestFiles {
     static void install(Context c, File root, boolean enableCamera, boolean enableSileo,
             boolean islandFill, boolean lockScreen) {
         Device device = Device.current(c);
+        // The tree the firmware really has, not the model's default: a download may hold only
+        // the tree for the model it was made for (a 14 Pro Max's d74ap, not the default d27ap).
+        File treeInHand = Device.treeFile(c);
         android.util.Log.i("iDroid", "guest prep: " + device.model + " " + device.version + " "
-                + device.build + " tree " + device.deviceTree() + " panel " + device.panelWidth
-                + "x" + device.panelHeight + "@" + device.panelPpi);
+                + device.build + " tree " + (treeInHand != null ? treeInHand.getName() : device.deviceTree())
+                + " panel " + device.panelWidth + "x" + device.panelHeight + "@" + device.panelPpi);
         if (device == Device.MAC) {
             copyCached(c, "assets/audio-mac/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
             copyCached(c, "assets/daemons-mac/", new File(root, "usr/libexec"));
