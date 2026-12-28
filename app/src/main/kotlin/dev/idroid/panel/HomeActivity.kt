@@ -629,22 +629,8 @@ private fun GuestScreen(install: Instances.Instance, onClose: () -> Unit) {
             AndroidView(factory = { pane.panel }, modifier = Modifier.fillMaxSize())
         }
 
-        // The way back, over the system's own picture.
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(10.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.45f))
-                .clickable(onClick = onClose)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("‹", style = MiuixTheme.textStyles.title3, color = Color.White)
-            Spacer(Modifier.width(4.dp))
-            Text(string(R.string.home_devices), style = MiuixTheme.textStyles.footnote1, color = Color.White)
-        }
+        // Nothing of the app over the picture: back (the gesture, or Android's button) is the
+        // way out, and it leaves the system running for the next time this one is opened.
 
         // While it starts, the screen is simply what the system draws (nothing yet): no card.
         // Only an end with a reason worth reading gets one.
