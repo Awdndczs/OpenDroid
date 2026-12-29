@@ -62,7 +62,7 @@ android {
         applicationId = "dev.idroid.open"
         minSdk = 26
         targetSdk = 37
-        versionCode = 766
+        versionCode = 1311
         versionName = "0.13.766"
     }
 
