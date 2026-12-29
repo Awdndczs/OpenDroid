@@ -29,6 +29,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,7 +81,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,7 +104,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -149,6 +149,8 @@ class HomeActivity : ComponentActivity() {
     // A request for the settings page (the launcher's long press, the quick actions' switch):
     // the home is this task, so it turns its own page rather than opening another one.
     private val jump = mutableIntStateOf(0)
+    // Every modal the app raises (the update offer included) is drawn here, on the glass card.
+    private val glassDialog = mutableStateOf<GlassDialogModel?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,14 +158,27 @@ class HomeActivity : ComponentActivity() {
         appContext = applicationContext
         CrashGuard.install(applicationContext)
         askForNearbyWifi()
+        // A newer build on GitHub: the offer is raised at the start, once a process.
+        UpdateCheck.onLaunch(this)
         if (intent?.getBooleanExtra("settings", false) == true) {
             jump.intValue++
             intent.removeExtra("settings")
         }
         setContent {
+            val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+            DisposableEffect(Unit) {
+                GlassDialogs.presenter = { model ->
+                    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) glassDialog.value = model
+                    else main.post { glassDialog.value = model }
+                }
+                onDispose { GlassDialogs.presenter = null }
+            }
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
-            MiuixTheme(controller = controller) { Home(tick.intValue, jump.intValue) }
+            MiuixTheme(controller = controller) {
+                Home(tick.intValue, jump.intValue)
+                glassDialog.value?.let { GlassDialogCard(it) { glassDialog.value = null } }
+            }
         }
     }
 

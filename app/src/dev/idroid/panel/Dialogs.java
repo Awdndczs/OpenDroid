@@ -31,8 +31,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * App-wide modal dialogs in the v0.1 minimalist palette: a flat dark/light card with a
- * subtle hairline border, no glass gradient or blur, and crisp semantic action buttons.
+ * App-wide modal dialogs. Where the home is up it draws them itself on the SoftGlass card with
+ * MIUIX text and buttons ({@link GlassDialogModel}); this class builds the same content as a
+ * plain window only when there is no host (the setup wizard) or the dialog carries a custom
+ * view that cannot cross into Compose.
  */
 final class Dialogs {
     static void blurBackdrop(View view, int radius) {
@@ -122,6 +124,11 @@ final class Dialogs {
 
         Modal show() {
             Modal modal = create();
+            // The home draws dialogs itself (SoftGlass card, MIUIX text and buttons). A custom
+            // view cannot cross into Compose, and the setup wizard has no host: those keep the
+            // platform dialog.
+            GlassDialogModel glass = view == null ? modal.glassModel() : null;
+            if (glass != null && GlassDialogs.present(glass)) return modal;
             modal.show();
             return modal;
         }
@@ -141,6 +148,7 @@ final class Dialogs {
 
         Modal(Context context, Builder b) {
             super(context, R.style.Idroid_Dialog_Transparent);
+            this.spec = b;
             this.context = context;
             accent = ThemePrefs.accent(context);
             textPrimary = ThemePrefs.textPrimary(context);
@@ -387,6 +395,46 @@ final class Dialogs {
             return null;
         }
 
+        private final Builder spec;
+        /** The Compose side's copy while the home is drawing this dialog, or null. */
+        private GlassDialogModel glass;
+        private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+
+        GlassDialogModel glassModel() {
+            final GlassDialogModel model = new GlassDialogModel();
+            model.setTitle(spec.title == null ? null : spec.title.toString());
+            model.setMessage(spec.message == null ? null : spec.message.toString());
+            model.setCancelable(spec.cancelable);
+            if (spec.cancelListener != null) model.setOnCancel(() -> spec.cancelListener.onCancel(this));
+            model.setClose(() -> glass = null);
+            if (spec.items != null && spec.itemsListener != null) {
+                for (CharSequence item : spec.items) model.getItems().add(item == null ? "" : item.toString());
+                model.setOnItem(i -> spec.itemsListener.onClick(this, i));
+            }
+            if (spec.positive != null) model.getButtons().add(new GlassDialogButton(
+                    spec.positive.text == null ? "" : spec.positive.text.toString(), 1,
+                    () -> { if (spec.positive.listener != null) spec.positive.listener.onClick(this, DialogInterface.BUTTON_POSITIVE); }));
+            if (spec.negative != null) model.getButtons().add(new GlassDialogButton(
+                    spec.negative.text == null ? "" : spec.negative.text.toString(), 0,
+                    () -> { if (spec.negative.listener != null) spec.negative.listener.onClick(this, DialogInterface.BUTTON_NEGATIVE); }));
+            if (spec.neutral != null) model.getButtons().add(new GlassDialogButton(
+                    spec.neutral.text == null ? "" : spec.neutral.text.toString(), 0,
+                    () -> { if (spec.neutral.listener != null) spec.neutral.listener.onClick(this, DialogInterface.BUTTON_NEUTRAL); }));
+            glass = model;
+            return model;
+        }
+
+        @Override
+        public void dismiss() {
+            GlassDialogModel model = glass;
+            glass = null;
+            if (model != null) {
+                model.dismiss();
+                return;
+            }
+            super.dismiss();
+        }
+
         void tintButton(int whichButton, int color) {
             Button button = getButton(whichButton);
             if (button == null) return;
@@ -395,12 +443,16 @@ final class Dialogs {
         }
 
         public void setTitle(CharSequence value) {
+            final GlassDialogModel model = glass;
+            if (model != null) main.post(() -> model.setTitle(value == null ? null : value.toString()));
             titleView.setText(value == null ? "" : value);
             titleView.setVisibility(value == null || value.length() == 0 ? View.GONE : View.VISIBLE);
             updateBodyLimit();
         }
 
         void setMessage(CharSequence value) {
+            final GlassDialogModel model = glass;
+            if (model != null) main.post(() -> model.setMessage(value == null ? null : value.toString()));
             messageView.setText(value == null ? "" : value);
             messageView.setVisibility(value == null || value.length() == 0 ? View.GONE : View.VISIBLE);
         }
