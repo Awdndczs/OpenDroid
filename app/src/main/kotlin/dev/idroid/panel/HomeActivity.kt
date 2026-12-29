@@ -545,7 +545,6 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(KINDS) { kind ->
-                val installed = kind.installed(context)
                 val shape = RoundedCornerShape(26.dp)
                 Column(
                     modifier = Modifier
@@ -561,12 +560,6 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(kind.kind, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
-                    Text(
-                        string(if (installed) R.string.home_installed else R.string.home_not_installed),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = if (installed) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onSurfaceSecondary,
-                    )
                 }
             }
         }
