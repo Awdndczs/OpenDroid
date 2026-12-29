@@ -33,8 +33,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.os.Build
@@ -138,6 +140,11 @@ import androidx.compose.foundation.layout.Box as BoxLayout
  */
 class HomeActivity : ComponentActivity() {
 
+    private companion object {
+        /** The fine-location ask that makes Android show SSIDs and scan results. */
+        const val NEARBY_WIFI_REQUEST = 21
+    }
+
     private val tick = mutableIntStateOf(0)
     // A request for the settings page (the launcher's long press, the quick actions' switch):
     // the home is this task, so it turns its own page rather than opening another one.
@@ -148,6 +155,7 @@ class HomeActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         appContext = applicationContext
         CrashGuard.install(applicationContext)
+        askForNearbyWifi()
         if (intent?.getBooleanExtra("settings", false) == true) {
             jump.intValue++
             intent.removeExtra("settings")
@@ -170,6 +178,25 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         tick.intValue++   // a system may have been installed, or removed, while we were away
+    }
+
+    /**
+     * Android hides the SSID of the network in use and returns no scan results at all unless
+     * this app holds fine location (and the device's location switch is on): the guest would
+     * fall back to the made-up "Android Wi-Fi" name and list no neighbours. Asked once at the
+     * home, then the link is refreshed so "nearby" appears without a restart.
+     */
+    private fun askForNearbyWifi() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            NEARBY_WIFI_REQUEST,
+        )
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NEARBY_WIFI_REQUEST) WifiLink.refresh()
     }
 
     private fun isDark(c: Context): Boolean = when (ThemePrefs.mode(c)) {
