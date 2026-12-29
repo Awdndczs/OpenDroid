@@ -38,7 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -1027,23 +1030,20 @@ private fun EditableDialog(
             Spacer(Modifier.height(6.dp))
             Text(hint, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
             Spacer(Modifier.height(10.dp))
-            BasicTextField(
+            TextField(
                 value = body,
                 onValueChange = { body = it },
-                textStyle = TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = MiuixTheme.textStyles.footnote1.fontSize),
                 modifier = Modifier.fillMaxWidth().height(220.dp),
+                label = hint,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Text(
-                    confirm,
-                    modifier = Modifier
-                        .clickable {
-                            onDismiss()
-                            onConfirm(body)
-                        }
-                        .padding(10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.primary,
+                TextButton(
+                    text = confirm,
+                    onClick = {
+                        onDismiss()
+                        onConfirm(body)
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }
@@ -1060,7 +1060,7 @@ internal fun AboutPage(context: Context, sheets: Sheets, changed: () -> Unit, go
     val p = remember { prefs(context) }
 
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("iDroid", style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
+        Text("OpenDroid", style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
         Text(
             stringResourceVersion(context, version),
             style = MiuixTheme.textStyles.footnote1,
@@ -1469,38 +1469,25 @@ private fun DiagDialog(context: Context, previous: String?, onDismiss: () -> Uni
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
-                Text(
-                    s(if (showingOld) android.R.string.cancel else android.R.string.ok),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { if (showingOld) showingOld = false else onDismiss() }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                TextButton(
+                    text = s(if (showingOld) android.R.string.cancel else android.R.string.ok),
+                    onClick = { if (showingOld) showingOld = false else onDismiss() },
                 )
                 if (showingOld) {
-                    Text(
-                        s(R.string.exit_clear),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                BootDiagnostics.clearPrevious(context, old)
-                                old = null
-                                showingOld = false
-                            }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.error,
+                    TextButton(
+                        text = s(R.string.exit_clear),
+                        onClick = {
+                            BootDiagnostics.clearPrevious(context, old)
+                            old = null
+                            showingOld = false
+                        },
+                        colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error),
                     )
                 } else if (old != null) {
-                    Text(
-                        s(R.string.boot_previous),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { showingOld = true }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.primary,
+                    TextButton(
+                        text = s(R.string.boot_previous),
+                        onClick = { showingOld = true },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
             }

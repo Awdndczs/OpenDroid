@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedContent
@@ -30,7 +29,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,7 +54,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The pages the settings shell can show; the same order the old activity had. */
@@ -204,8 +215,13 @@ private fun PageTitle(title: String, onBack: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Text("‹", style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
+        IconButton(onClick = onBack) {
+            Icon(
+                MiuixIcons.Basic.ArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp).rotate(180f),
+                tint = MiuixTheme.colorScheme.onBackground,
+            )
         }
         Text(title, style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onBackground)
     }
@@ -254,33 +270,37 @@ internal fun SettingRow(
     onClick: () -> Unit,
 ) {
     val sheets = LocalSheets.current
-    Line(if (enabled) Modifier.clickable(onClick = onClick) else Modifier) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MiuixTheme.textStyles.body1,
-                color = accent ?: if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-            if (summary != null) Text(
-                summary,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-        }
-        if (value != null) Text(
-            value,
-            modifier = Modifier.padding(start = 10.dp),
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        )
-        if (help != null) Box(
-            Modifier.padding(start = 8.dp).size(22.dp).clip(CircleShape).clickable { sheets.info(title, help) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("?", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.primary)
-        }
-        if (enabled) Text("›", style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurfaceSecondary)
-    }
+    BasicComponent(
+        title = title,
+        summary = summary,
+        titleColor = BasicComponentDefaults.titleColor(
+            color = accent ?: MiuixTheme.colorScheme.onSurface,
+            disabledColor = MiuixTheme.colorScheme.onSurfaceSecondary,
+        ),
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (value != null) Text(
+                    value,
+                    modifier = Modifier.padding(start = 10.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+                if (help != null) Box(
+                    Modifier.padding(start = 8.dp).size(22.dp).clip(CircleShape).clickable { sheets.info(title, help) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("?", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.primary)
+                }
+                if (enabled) Icon(
+                    MiuixIcons.Basic.ArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+            }
+        },
+        onClick = if (enabled) onClick else null,
+    )
 }
 
 @Composable
@@ -291,21 +311,13 @@ internal fun ToggleRow(
     enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
-    Line {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MiuixTheme.textStyles.body1,
-                color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-            if (summary != null) Text(
-                summary,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = { if (enabled) onChange(it) }, enabled = enabled)
-    }
+    BasicComponent(
+        title = title,
+        summary = summary,
+        endActions = {
+            Switch(checked = checked, onCheckedChange = { if (enabled) onChange(it) }, enabled = enabled)
+        },
+    )
 }
 
 @Composable
@@ -399,24 +411,12 @@ private fun AskDialog(ask: Ask, onDismiss: () -> Unit) {
                 style = MiuixTheme.textStyles.subtitle,
                 color = MiuixTheme.colorScheme.onSurface,
             )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MiuixTheme.colorScheme.background)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = MiuixTheme.textStyles.body1.fontSize,
-                    ),
-                )
-            }
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                label = ask.hint ?: "",
+            )
             if (ask.hint != null) Text(
                 ask.hint,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -428,26 +428,14 @@ private fun AskDialog(ask: Ask, onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
-                Text(
-                    stringResource(android.R.string.cancel),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                )
-                Text(
-                    stringResource(android.R.string.ok),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            onDismiss()
-                            ask.onOk(text)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.primary,
+                TextButton(text = stringResource(android.R.string.cancel), onClick = onDismiss)
+                TextButton(
+                    text = stringResource(android.R.string.ok),
+                    onClick = {
+                        onDismiss()
+                        ask.onOk(text)
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }
@@ -482,26 +470,17 @@ internal fun MessageDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
-                Text(
-                    if (onConfirm != null) stringResource(android.R.string.cancel) else stringResource(android.R.string.ok),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                TextButton(
+                    text = if (onConfirm != null) stringResource(android.R.string.cancel) else stringResource(android.R.string.ok),
+                    onClick = onDismiss,
                 )
-                if (onConfirm != null) Text(
-                    confirm ?: stringResource(android.R.string.ok),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            onDismiss()
-                            onConfirm()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = if (danger) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
+                if (onConfirm != null) TextButton(
+                    text = confirm ?: stringResource(android.R.string.ok),
+                    onClick = {
+                        onDismiss()
+                        onConfirm()
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }

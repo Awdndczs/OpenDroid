@@ -81,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -112,6 +113,14 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import androidx.compose.foundation.Canvas
@@ -425,24 +434,24 @@ private fun DeviceCard(install: Instances.Instance, dark: Boolean, isCurrent: Bo
 @Composable
 private fun CardRow(title: String, subtitle: String? = null, noteColor: Color? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .glassCard(shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
-            if (subtitle != null) Text(
-                subtitle,
-                style = MiuixTheme.textStyles.footnote2,
+    Column(Modifier.fillMaxWidth().clip(shape).glassCard(shape)) {
+        BasicComponent(
+            title = title,
+            summary = subtitle,
+            summaryColor = BasicComponentDefaults.summaryColor(
                 color = noteColor ?: MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-        }
-        Text("›", style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                disabledColor = MiuixTheme.colorScheme.onSurfaceSecondary,
+            ),
+            endActions = {
+                Icon(
+                    MiuixIcons.Basic.ArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+            },
+            onClick = onClick,
+        )
     }
 }
 
@@ -454,11 +463,13 @@ private fun PageHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("‹", style = MiuixTheme.textStyles.title1, color = MiuixTheme.colorScheme.onBackground)
+        IconButton(onClick = onBack) {
+            Icon(
+                MiuixIcons.Basic.ArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp).rotate(180f),
+                tint = MiuixTheme.colorScheme.onBackground,
+            )
         }
         Text(title, style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onBackground)
     }
@@ -683,13 +694,7 @@ private fun GuestScreen(install: Instances.Instance, onClose: () -> Unit) {
 
 @Composable
 private fun ActionChip(label: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MiuixTheme.colorScheme.primary)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-    ) {
+    Button(onClick = onClick, colors = ButtonDefaults.buttonColorsPrimary()) {
         Text(label, style = MiuixTheme.textStyles.button, color = Color.White)
     }
 }
