@@ -344,7 +344,7 @@
     <string name="settings_performance">性能浮层</string>
     <string name="settings_performance_detail">显示交付帧率、屏幕刷新率和 iOS 请求帧率</string>
     <string name="settings_vulkan_compat">Vulkan 兼容模式</string>
-    <string name="settings_vulkan_compat_detail">iOS 27 的玻璃显示空白或发黑时打开：GPU 改为复制画面数据，不再原地读取</string>
+    <string name="settings_vulkan_compat_detail">iOS 27 的玻璃显示空白或发黑时打开：GPU 改为复制画面数据，不再原地读取。iOS 27 及以后默认打开</string>
     <string name="settings_feedback">反馈问题</string>
     <string name="settings_feedback_detail">在 GitHub 上提交：问题报告、提问或建议</string>
     <string name="feedback_prefill">使用以下信息打开问题表单</string>

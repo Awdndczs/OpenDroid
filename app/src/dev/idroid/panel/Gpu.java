@@ -264,8 +264,10 @@ final class Gpu {
                 // host's options (-v, --trace: a line for each command buffer), after
                 // the driver's, so that they can change them. Production boots omit -v.
                 List<String> cmd = a.command(libs, host, policy.turnip);
-                if (vulkanCompat(c))
+                if (vulkanCompat(c, device)) {
                     Collections.addAll(cmd, "--env", "IDROID_VULKAN_HIDE_FEEDBACK_LOOP=1");
+                    Log.i(TAG, "GPU host: the surfaces are copied, not read in place (the glass's read)");
+                }
                 cmd.addAll(hostFlags(home));
                 PhoneDisplay drawn = a.probe.cpuRendering() ? lighter : display;
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
@@ -873,8 +875,31 @@ final class Gpu {
     private static final String VULKAN_COMPAT = "vulkan-compat";
 
     static boolean vulkanCompat(Context c) {
-        return c.getSharedPreferences("panel", Context.MODE_PRIVATE)
-                .getBoolean(VULKAN_COMPAT, false);
+        return vulkanCompat(c, Device.current(c));
+    }
+
+    /**
+     * On by default for the systems that have the glass (iOS 27 and later): this phone's driver
+     * refuses those imports on every guest we tried, so the glass comes out blank or black
+     * unless the host copies the surfaces. Off only where the user turned it off, or where the
+     * system has no glass to draw.
+     */
+    static boolean vulkanCompat(Context c, Device device) {
+        android.content.SharedPreferences p = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
+        if (p.contains(VULKAN_COMPAT)) return p.getBoolean(VULKAN_COMPAT, false);
+        return device != null && glassSystem(device.version);
+    }
+
+    /** iOS 27 and later: the systems whose UI draws its glass from reads of the surface. */
+    private static boolean glassSystem(String version) {
+        if (version == null || version.isEmpty()) return false;
+        int at = 0, major = 0;
+        if (version.startsWith("iOS ")) at = 4;
+        while (at < version.length() && Character.isDigit(version.charAt(at))) {
+            major = major * 10 + (version.charAt(at) - '0');
+            at++;
+        }
+        return major >= 27;
     }
 
     static void chooseVulkanCompat(Context c, boolean on) {
