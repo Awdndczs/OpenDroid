@@ -138,16 +138,31 @@ import androidx.compose.foundation.layout.Box as BoxLayout
 class HomeActivity : ComponentActivity() {
 
     private val tick = mutableIntStateOf(0)
+    // A request for the settings page (the launcher's long press, the quick actions' switch):
+    // the home is this task, so it turns its own page rather than opening another one.
+    private val jump = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         appContext = applicationContext
         CrashGuard.install(applicationContext)
+        if (intent?.getBooleanExtra("settings", false) == true) {
+            jump.intValue++
+            intent.removeExtra("settings")
+        }
         setContent {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
-            MiuixTheme(controller = controller) { Home(tick.intValue) }
+            MiuixTheme(controller = controller) { Home(tick.intValue, jump.intValue) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("settings", false)) {
+            jump.intValue++
+            intent.removeExtra("settings")
         }
     }
 
@@ -179,7 +194,7 @@ private sealed interface Route {
 private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.HOMEVIEW)
 
 @Composable
-private fun Home(refresh: Int) {
+private fun Home(refresh: Int, jump: Int = 0) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     var route by remember { mutableStateOf<Route>(Route.Devices) }
@@ -205,6 +220,15 @@ private fun Home(refresh: Int) {
     // settings are built again by these.
     var listTick by remember { mutableIntStateOf(0) }
     var settingsTick by remember { mutableIntStateOf(0) }
+
+    // The settings were asked for from outside: go to that page once, then stay where the user
+    // goes. A system open over the home is put away first, so the settings are what is seen.
+    LaunchedEffect(jump) {
+        if (jump > 0) {
+            open = null
+            settle(1f)
+        }
+    }
 
     val backdrop = rememberLayerBackdrop()
     // Only the wallpaper: a card samples this, so a card's glass bends the paper and not the

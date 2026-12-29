@@ -25,7 +25,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * The logs, for a problem's report: one ZIP archive, shared with what the user picks (the
  * settings' "share the logs", SettingsActivity), through LogProvider. In it: this device and
- * app (SettingsActivity.device), what files/ holds, ikernel's log and those of the GPU's host
+ * app (SettingsText.device), what files/ holds, ikernel's log and those of the GPU's host
  * and the firmware's preparation, the debugging files beside them, this app's logcat and iOS's
  * crash reports. A log is its last LOG_TAIL bytes: ikernel's grows for as long as iOS runs.
  */
@@ -47,7 +47,7 @@ final class LogShare {
         return archive(LogProvider.dir(c), out -> {
             Device guest = Device.current(c);
             File home = guest.home(c);
-            text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c)
+            text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsText.device(c)
                     + ThermalSnapshot.describe(new File("/sys"), thermalStatus(c)) + "\n"
                     + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
                     + "\n- GPU driver: " + Gpu.driverSummary(c, home)
@@ -86,7 +86,7 @@ final class LogShare {
     // A small, editable alternative to an archive. No logcat, crash reports or file listing.
     static String excerpt(Context c) {
         File home = Kernel.home(c);
-        StringBuilder text = new StringBuilder(SettingsActivity.device(c));
+        StringBuilder text = new StringBuilder(SettingsText.device(c));
         appendExcerpt(text, new File(home, "gpu-probe.log"), 8192);
         appendExcerpt(text, new File(home, "ikernel.log"), 24576);
         return text.toString();

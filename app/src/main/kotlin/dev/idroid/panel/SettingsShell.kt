@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The pages the settings shell can show; the same order the old activity had. */
-internal enum class SettingPage { Main, Display, Controls, Apps, Hardware, Language, Support, About, Licenses, Text, Advanced }
+internal enum class SettingPage { Main, Display, Controls, Apps, Hardware, Mac, Language, Support, About, Licenses, Text, Advanced }
 
 /** The app context, set once by the home activity: strings are needed outside composition too. */
 internal lateinit var appContext: Context
@@ -172,6 +172,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                                 SettingPage.Controls -> ControlsPage(context, sheets, changed)
                                 SettingPage.Apps -> AppsPage(context)
                                 SettingPage.Hardware -> HardwarePage(context, sheets, changed)
+                                SettingPage.Mac -> MacPage(context, sheets, changed)
                                 SettingPage.Language -> LanguagePage(context, sheets, changed)
                                 SettingPage.Support -> SupportPage(context, sheets)
                                 SettingPage.About -> AboutPage(context, sheets, changed, go)
@@ -198,6 +199,7 @@ private fun pageTitleId(page: SettingPage): Int = when (page) {
     SettingPage.Controls -> R.string.settings_cat_controls
     SettingPage.Apps -> R.string.settings_cat_apps
     SettingPage.Hardware -> R.string.settings_cat_hardware
+    SettingPage.Mac -> R.string.mac_desktop_title
     SettingPage.Language -> R.string.settings_language
     SettingPage.Support -> R.string.settings_cat_support
     SettingPage.About -> R.string.settings_cat_about

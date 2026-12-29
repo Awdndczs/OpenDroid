@@ -215,7 +215,9 @@ final class GuestQuickActions {
         LinearLayout bottom = row(box);
         button(bottom, R.drawable.nav_switch, R.string.nav_switch, () -> {
             activity.unpinIfPinned();
-            activity.startActivity(new Intent(activity, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            activity.startActivity(new Intent(activity, HomeActivity.class)
+                    .putExtra("settings", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         });
         bottom.addView(new HoldPower(), cell());
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);

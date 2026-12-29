@@ -56,15 +56,6 @@ private fun toast(c: Context, id: Int) = Toast.makeText(c, id, Toast.LENGTH_LONG
 
 private fun phone(c: Context): Boolean = Device.current(c) == Device.PHONE
 
-/** Opens one page of the old settings activity: for the few things that need its own instance. */
-private fun bridge(c: Context, page: String) {
-    c.startActivity(
-        Intent(c, SettingsActivity::class.java)
-            .putExtra("page", page)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-}
-
 // ---- the categories ----
 
 @Composable
@@ -84,7 +75,7 @@ internal fun MainPage(context: Context, sheets: Sheets, go: (SettingPage) -> Uni
         }
     }
     Group {
-        if (current == Device.MAC) SettingRow(s(R.string.mac_desktop_title)) { bridge(context, "MAC_DESKTOP") }
+        if (current == Device.MAC) SettingRow(s(R.string.mac_desktop_title)) { go(SettingPage.Mac) }
         SettingRow(s(R.string.settings_cat_display)) { go(SettingPage.Display) }
         if (current.ios() || current == Device.MAC) SettingRow(s(R.string.settings_cat_controls)) { go(SettingPage.Controls) }
         if (current.supportsIpa() || current == Device.MAC) SettingRow(s(R.string.settings_cat_apps)) { go(SettingPage.Apps) }
@@ -1132,7 +1123,7 @@ internal fun LicensesPage(context: Context, sheets: Sheets, go: (SettingPage) ->
 internal fun TextAssetPage(context: Context) {
     val text = remember {
         try {
-            context.assets.open("LICENSE").bufferedReader().use { SettingsActivity.reflow(it.readText()) }
+            context.assets.open("LICENSE").bufferedReader().use { SettingsText.reflow(it.readText()) }
         } catch (e: Exception) {
             ""
         }
