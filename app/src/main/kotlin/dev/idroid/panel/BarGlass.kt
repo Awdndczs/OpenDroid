@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.haooz.softglass.GlassMaterialLevel
@@ -55,6 +57,46 @@ fun barGlassEffects(style: SoftGlassStyle): GlassEffectScope.() -> Unit = {
         applySoftGlass(style, width = size.width, height = size.height)
     }
 }
+/**
+ * The bar's numbers on a card would bend it like a drop of water the size of the card: the lens'
+ * corner radius defaults to half the shorter side, which is a capsule for the bar and a ball for a
+ * card. So a card gets its own style — shallower, with the corner radius it is drawn with.
+ */
+@Composable
+fun rememberCardGlassStyle(dark: Boolean): SoftGlassStyle =
+    remember(dark) {
+        GlassPreset.Default.chromeStyle(GlassMaterialLevel.SOFT, dark, fill = BarFill).copy(
+            edgeWidth = 26f,
+            thickness = 64f,
+            refractionScale = 1.05f,
+            refractIOR = 3.4f,
+            bodyDensity = 1f,
+            innerColorMix = 0.1f,
+            glassColorMix = 0.04f,
+            edgeHighlight = true,
+        )
+    }
+
+/** Cards share one shader key, so they must share one radius: their shapes are 20–26 dp. */
+val CardGlassRadius: Dp = 22.dp
+
+@Composable
+fun rememberCardGlassEffects(style: SoftGlassStyle, radius: Dp = CardGlassRadius): GlassEffectScope.() -> Unit {
+    val radiusPx = with(LocalDensity.current) { radius.toPx() }
+    return remember(style, radiusPx) {
+        {
+            blur(4.5f.dp.toPx())
+            runtimeShaderEffect(
+                key = "card_glass",
+                shaderString = SOFT_GLASS_LIVE_SHADER,
+                uniformShaderName = "content",
+            ) {
+                applySoftGlass(style, width = size.width, height = size.height, radiusPx = radiusPx)
+            }
+        }
+    }
+}
+
 /**
  * The same material, for anything that is a card rather than the bar: the cards sample the very
  * backdrop the bar does, so the wallpaper bends the same way through both.

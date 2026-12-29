@@ -198,6 +198,8 @@ private fun Home(refresh: Int) {
     val paper = rememberLayerBackdrop()
     val barStyle = rememberBarGlassStyle(dark)
     val effects = remember(barStyle) { barGlassEffects(barStyle) }
+    val cardStyle = rememberCardGlassStyle(dark)
+    val cardEffects = rememberCardGlassEffects(cardStyle)
 
     BackHandler(enabled = open != null) { open = null }
 
@@ -210,7 +212,7 @@ private fun Home(refresh: Int) {
         }
     }
 
-    val glassEnv = remember(paper, effects) { GlassEnv(paper, effects) }
+    val glassEnv = remember(paper, cardEffects) { GlassEnv(paper, cardEffects) }
 
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
