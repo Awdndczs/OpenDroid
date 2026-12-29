@@ -219,6 +219,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (stats != boot) color.set(null);
             stats = boot;
             linkBaseline = linkFrames;
+            rateAt = 0;                     // a new link's rate is its own
+            fastSince = 0;
+            framesSaid = false;
             if (boot != null && !fresh) {
                 boot.resume(android.os.SystemClock.elapsedRealtime(), DisplayLink.frames());
                 if (orientationSyncedBoot == boot) orientationSynced = true;
@@ -337,6 +340,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private int orientationResyncGen;     // guarded by lock
     private volatile Runnable onOrientationResynced;  // told on the main thread after orientationResync
     private long readyStamp;           // guarded by lock; last observed home-ready lastModified()
+    private long rateAt, rateFrames, fastSince;  // guarded by lock; the rate that says iOS draws its own screen
+    private boolean framesSaid;        // guarded by lock; said the frames ended the animation
     private final Runnable orientationResync = () -> {
         PanelLink target;
         int gen;
@@ -1758,8 +1763,50 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // A companion can already have a live face when the phone reopens it.
         // Carousel does not publish SpringBoard's home-ready marker either.
         if (mac || remote != null || homeView || WatchActivity.companion) return connected && (DisplayLink.frames() + linkFrames > 0 || now - connectedAt >= readyAtLatest);
-        return BootWait.panelReady(connected, ready, bootShown, now - connectedAt, readyAtLatest);
+        if (BootWait.panelReady(connected, ready, bootShown, now - connectedAt, readyAtLatest)) return true;
+        return framesUp(now);
     }
+
+    /**
+     * iOS drawing its own screen at a rate no boot logo holds: it is up, whatever its word says.
+     * The marker is the guest's (idroid-installd writes it, idroid-daemon republishes it); a boot
+     * where that daemon did not start would otherwise sit under the animation for the whole
+     * timeout. A logo animates at a frame or two a second, a running system at dozens. Holds lock.
+     */
+    private boolean framesUp(long now) {
+        long frames = DisplayLink.frames() + linkFrames;
+        if (now - connectedAt < UP_AFTER_MS) { rateAt = 0; fastSince = 0; return false; }
+        if (rateAt == 0) {
+            rateAt = now;
+            rateFrames = frames;
+            return false;
+        }
+        if (now - rateAt < 500) return fastSince != 0 && now - fastSince >= UP_FAST_MS;
+        boolean fast = (frames - rateFrames) * 1000 >= (long) UP_FPS * (now - rateAt);
+        rateAt = now;
+        rateFrames = frames;
+        if (!fast) {
+            fastSince = 0;
+            return false;
+        }
+        if (fastSince == 0) {
+            fastSince = now;
+            return false;
+        }
+        if (now - fastSince < UP_FAST_MS) return false;
+        if (!framesSaid) {
+            framesSaid = true;
+            android.util.Log.i("iDroidPanel", "the panel: iOS draws its screen, so it is up (no marker needed)");
+        }
+        return true;
+    }
+
+    /** Frames a second that a running system holds and a boot logo does not. */
+    private static final int UP_FPS = 8;
+    /** That rate held this long is the UI, not an animation of the logo. */
+    private static final long UP_FAST_MS = 2000;
+    /** Not before the guest has had this long to put its first screen up at all. */
+    private static final long UP_AFTER_MS = 5000;
 
     /** iosShown without moving anything on. Holds lock. */
     private float shown(long now) {
