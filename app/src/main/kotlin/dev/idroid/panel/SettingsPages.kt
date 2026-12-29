@@ -17,9 +17,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +43,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.window.Dialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.concurrent.Callable
+import kotlinx.coroutines.delay
 
 private val panel = "panel"
 
@@ -923,6 +930,9 @@ internal fun SupportPage(context: Context, sheets: Sheets) {
         }
     }
 
+    var diag by remember { mutableStateOf(false) }
+    var diagPrevious by remember { mutableStateOf<String?>(null) }
+
     Group(s(R.string.settings_developer_diagnostics)) {
         if (current.ios()) {
             SettingRow(s(R.string.net_check), summary = s(R.string.net_check_detail)) { NetworkCheck.show(activity, current) }
@@ -931,7 +941,10 @@ internal fun SupportPage(context: Context, sheets: Sheets) {
                 p.edit().putBoolean(key, on).apply()
             }
         }
-        SettingRow(s(R.string.diag_title)) { bridge(context, "SUPPORT") }
+        SettingRow(s(R.string.diag_title)) {
+            diag = true
+            diagPrevious = BootDiagnostics.previous(context)
+        }
         SettingRow(s(R.string.exit_title), summary = s(R.string.exit_detail)) { ExitReport.preview(activity) }
         if (current.ios()) {
             SettingRow(s(R.string.crashes_title), summary = s(R.string.crashes_detail)) {
@@ -939,6 +952,8 @@ internal fun SupportPage(context: Context, sheets: Sheets) {
             }
         }
     }
+
+    if (diag) DiagDialog(context, diagPrevious, onDismiss = { diag = false })
 
     logText?.let { text ->
         val lines = text.take(40000)
@@ -1411,4 +1426,83 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         )
     }
     Gap()
+}
+
+/**
+ * Boot and display diagnostics where the rest of the settings are, not in the old activity: the
+ * numbers come back once a second while it is open, and the report kept from the last restart can
+ * be read and dropped.
+ */
+@Composable
+private fun DiagDialog(context: Context, previous: String?, onDismiss: () -> Unit) {
+    var report by remember { mutableStateOf(BootDiagnostics.summary(context, Kernel.stats)) }
+    var old by remember { mutableStateOf(previous) }
+    var showingOld by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            if (!showingOld) report = BootDiagnostics.summary(context, Kernel.stats)
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        DialogCard {
+            Text(
+                s(if (showingOld) R.string.boot_previous else R.string.diag_title),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                style = MiuixTheme.textStyles.subtitle,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                if (showingOld) old ?: "" else report,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp)
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState()),
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceSecondary,
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    s(if (showingOld) android.R.string.cancel else android.R.string.ok),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { if (showingOld) showingOld = false else onDismiss() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                )
+                if (showingOld) {
+                    Text(
+                        s(R.string.exit_clear),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                BootDiagnostics.clearPrevious(context, old)
+                                old = null
+                                showingOld = false
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.error,
+                    )
+                } else if (old != null) {
+                    Text(
+                        s(R.string.boot_previous),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showingOld = true }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
 }

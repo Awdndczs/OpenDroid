@@ -309,7 +309,7 @@ internal fun Gap() {
 private fun Context.label(id: Int): String = getString(id)
 
 @Composable
-private fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()

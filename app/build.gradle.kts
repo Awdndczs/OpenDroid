@@ -62,8 +62,8 @@ android {
         applicationId = "dev.idroid.open"
         minSdk = 26
         targetSdk = 37
-        versionCode = 758
-        versionName = "0.13.758"
+        versionCode = 759
+        versionName = "0.13.759"
     }
 
     sourceSets["main"].apply {

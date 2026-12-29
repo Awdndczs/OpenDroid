@@ -67,6 +67,17 @@ final class BootDiagnostics {
         return c.getSharedPreferences("boot-diagnostics", Context.MODE_PRIVATE);
     }
 
+    /** The report kept from the last confirmed restart, or null when there is none. */
+    static String previous(Context c) {
+        return history(c).getString("previous", null);
+    }
+
+    /** Drops that report, unless a newer one replaced it in the meantime. */
+    static synchronized void clearPrevious(Context c, String expected) {
+        if (expected != null && expected.equals(history(c).getString("previous", null)))
+            history(c).edit().remove("previous").apply();
+    }
+
     // One snapshot, only on a confirmed restart. No logs, screenshots or application names.
     static synchronized void keepPrevious(Context c, String report) {
         String at = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
