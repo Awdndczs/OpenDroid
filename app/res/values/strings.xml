@@ -516,7 +516,7 @@
     <string name="home_devices">Devices</string>
     <string name="home_devices_detail">Tap to open, long press for its settings.</string>
     <string name="home_settings">Settings</string>
-    <string name="home_empty">No device yet. Tap the ball to add one.</string>
+    <string name="home_empty">Your devices are still nothing. Tap the ball at the bottom right to add one.</string>
     <string name="home_current">Current</string>
     <string name="home_add_title">Add a device</string>
     <string name="home_pick_model">Choose a model</string>

@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
@@ -402,11 +403,23 @@ private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance
             color = MiuixTheme.colorScheme.onBackgroundVariant,
         )
         if (installed.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, bottom = 120.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.device_void),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(24.dp)),
+                )
                 Text(
                     string(R.string.home_empty),
+                    modifier = Modifier.padding(top = 20.dp),
                     style = MiuixTheme.textStyles.body1,
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    textAlign = TextAlign.Center,
                 )
             }
         } else {

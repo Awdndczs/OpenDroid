@@ -514,7 +514,7 @@
     <string name="home_devices">设备</string>
     <string name="home_devices_detail">点击进入，长按进入它的设置。</string>
     <string name="home_settings">设置</string>
-    <string name="home_empty">还没有设备，点右下角的球添加。</string>
+    <string name="home_empty">你的设备还是棍母，点击右下角添加吧</string>
     <string name="home_current">当前</string>
     <string name="home_add_title">添加设备</string>
     <string name="home_pick_model">选择机型</string>
