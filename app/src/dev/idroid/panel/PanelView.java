@@ -22,6 +22,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import java.io.File;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.Gravity;
@@ -220,6 +223,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             stats = boot;
             linkBaseline = linkFrames;
             rateAt = 0;                     // a new link's rate is its own
+            springBoardSaid = false;        // and its boot log's
+            springBoardOffset = 0;
+            springBoardCarry = "";
             fastSince = 0;
             framesSaid = false;
             if (boot != null && !fresh) {
@@ -341,6 +347,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private volatile Runnable onOrientationResynced;  // told on the main thread after orientationResync
     private long readyStamp;           // guarded by lock; last observed home-ready lastModified()
     private long rateAt, rateFrames, fastSince;  // guarded by lock; the rate that says iOS draws its own screen
+    private boolean springBoardSaid;   // guarded by lock; the boot log named SpringBoard
+    private long springBoardAt, springBoardOffset;
+    private String springBoardCarry = "";
     private boolean framesSaid;        // guarded by lock; said the frames ended the animation
     private final Runnable orientationResync = () -> {
         PanelLink target;
@@ -1705,7 +1714,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             long now = SystemClock.uptimeMillis();
             boolean up = up(now);
             moving = (surfaceReady || externalHolder != null) && (splashStart == 0 ? !up && !bootShown
-                    : splashFade != 0 || up || now - splashStart < (long) (BootAnimation.INTRO * 1000));
+                    : splashFade != 0 || up || now - splashStart < (long) (BootAnimation.INTRO * 1000)
+                    // The cover is up and nothing has said the guest is there yet: keep the clock
+                    // running, or a still logo (no new frames) would leave it judged no more.
+                    || now - splashStart >= (long) (BootAnimation.INTRO * 1000));
         }
         if (moving && !ticking) {
             ticking = true;
@@ -1764,7 +1776,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // Carousel does not publish SpringBoard's home-ready marker either.
         if (mac || remote != null || homeView || WatchActivity.companion) return connected && (DisplayLink.frames() + linkFrames > 0 || now - connectedAt >= readyAtLatest);
         if (BootWait.panelReady(connected, ready, bootShown, now - connectedAt, readyAtLatest)) return true;
-        return framesUp(now);
+        if (framesUp(now)) return true;
+        return springBoardUp(now);
     }
 
     /**
@@ -1799,6 +1812,39 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             android.util.Log.i("iDroidPanel", "the panel: iOS draws its screen, so it is up (no marker needed)");
         }
         return true;
+    }
+
+    /**
+     * iOS started SpringBoard: its own boot log says so, and nothing starts it before the system
+     * is up. Read where the frames alone cannot tell (the GPU host draws the panel itself, so no
+     * picture reaches this view). Holds lock.
+     */
+    private boolean springBoardUp(long now) {
+        if (springBoardSaid) return true;
+        if (now - springBoardAt < 1500) return false;
+        springBoardAt = now;
+        File log = new File(Kernel.home(getContext()), "ikernel.log");
+        try (RandomAccessFile f = new RandomAccessFile(log, "r")) {
+            long length = f.length();
+            if (length < springBoardOffset) springBoardOffset = 0;  // a new boot's log
+            if (length <= springBoardOffset) return false;
+            int want = (int) Math.min(65536, length - springBoardOffset);
+            f.seek(springBoardOffset);
+            byte[] buf = new byte[want];
+            int n = f.read(buf);
+            if (n <= 0) return false;
+            springBoardOffset += n;
+            String text = springBoardCarry + new String(buf, 0, n, StandardCharsets.UTF_8);
+            if (text.contains("SpringBoard.app/SpringBoard")) {
+                springBoardSaid = true;
+                android.util.Log.i("iDroidPanel", "the panel: SpringBoard started, so iOS is up (no marker needed)");
+            } else {
+                springBoardCarry = text.length() > 64 ? text.substring(text.length() - 64) : text;
+            }
+        } catch (Exception ignored) {
+            // no log yet, or read away: the frames and the timeout still decide
+        }
+        return springBoardSaid;
     }
 
     /** Frames a second that a running system holds and a boot logo does not. */
