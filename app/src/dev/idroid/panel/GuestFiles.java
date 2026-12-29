@@ -85,7 +85,10 @@ final class GuestFiles {
         }
         if (device == Device.PHONE) MicLink.prepare(c, root.getParentFile());
         copyCached(c, "assets/audio/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
-        copyCached(c, "assets/daemons/", new File(root, "usr/libexec"));
+        int daemons = copyCached(c, "assets/daemons/", new File(root, "usr/libexec"));
+        File daemonBin = new File(root, "usr/libexec/idroid-daemon");
+        Log.i(TAG, "guest files: " + daemons + " daemon files, idroid-daemon "
+                + (daemonBin.isFile() ? daemonBin.length() + " bytes" : "MISSING"));
         deleteRetiredDaemons(root, "idroid-installd", "idroid-dns", "idroid-location", "idroid-cellular");
         if (device == Device.PHONE) {
             // SpringBoard keeps previously published status bar overrides over a restart;
@@ -109,6 +112,8 @@ final class GuestFiles {
         boolean jobsReady = daemonJobs(c, root, false,
                 device == Device.PHONE ? (islandFill ? "yes" : "no") : null,
                 device == Device.PHONE ? (lockScreen ? "yes" : "no") : null);
+        Log.i(TAG, "guest files: the daemon jobs " + (jobsReady ? "are in" : "are NOT in")
+                + " launchd.plist (" + launchdSay(root) + ")");
         if (!jobsReady && CarPlay.enabled(c)) {
             Log.w(TAG, "CarPlay disabled for this boot: the guest services could not be prepared");
             CarPlay.stop();
@@ -523,6 +528,20 @@ final class GuestFiles {
             return "unreadable";
         } catch (IOException e) {
             return "unreadable";
+        }
+    }
+
+    /** What the guest's launchd.plist says about iDroid's daemon, for the boot log. */
+    private static String launchdSay(File root) {
+        File plist = new File(root, "System/Library/xpc/launchd.plist");
+        if (!plist.isFile()) return plist.getName() + " missing";
+        try {
+            byte[] all = java.nio.file.Files.readAllBytes(plist.toPath());
+            String text = new String(all, java.nio.charset.StandardCharsets.ISO_8859_1);
+            return plist.length() + " bytes, dev.idroid.daemon "
+                    + (text.contains("dev.idroid.daemon") ? "present" : "absent");
+        } catch (IOException e) {
+            return plist.length() + " bytes, unreadable";
         }
     }
 
