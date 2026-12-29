@@ -727,7 +727,11 @@ internal fun HardwarePage(context: Context, sheets: Sheets, changed: () -> Unit)
             SettingRow(
                 s(R.string.location_access),
                 summary = s(if (LocationLink.granted(context)) R.string.location_allowed else R.string.location_denied),
-            ) { appPermissions(context) }
+            ) {
+                val activity = context as? Activity
+                if (activity == null || LocationLink.granted(context)) appPermissions(context)
+                else if (!LocationLink.askFromSettings(activity)) appPermissions(context)
+            }
         }
         if (CellularLink.supported(context)) {
             val optedIn = CellularLink.optedIn(context)
@@ -742,7 +746,10 @@ internal fun HardwarePage(context: Context, sheets: Sheets, changed: () -> Unit)
             }
         }
         if (Build.VERSION.SDK_INT >= 37) {
-            SettingRow(s(R.string.net_lan)) { appPermissions(context) }
+            SettingRow(s(R.string.net_lan)) {
+                val activity = context as? Activity
+                if (activity == null || !askNearbyDevices(activity)) appPermissions(context)
+            }
         }
         SettingRow(
             s(R.string.battery_item),
@@ -751,6 +758,22 @@ internal fun HardwarePage(context: Context, sheets: Sheets, changed: () -> Unit)
         ) { (context as? Activity)?.let { Setup.requestBatteryUnrestricted(it) } }
     }
     Gap()
+}
+
+/**
+ * The "local network" row: Android 13 and later want the nearby-devices grant before any app
+ * can see this phone on the LAN, so the row shows Android's own prompt first and only sends
+ * the user to the app's page once that prompt has already been refused. True when the press
+ * was handled here.
+ */
+private fun askNearbyDevices(a: Activity): Boolean {
+    val permission = android.Manifest.permission.NEARBY_WIFI_DEVICES
+    if (a.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+    val prefs = a.getSharedPreferences("panel", Context.MODE_PRIVATE)
+    if (prefs.getBoolean("lan-asked", false)) return false
+    prefs.edit().putBoolean("lan-asked", true).apply()
+    a.requestPermissions(arrayOf(permission), 22)
+    return true
 }
 
 private fun appPermissions(c: Context) {

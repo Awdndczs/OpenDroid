@@ -39,6 +39,7 @@ final class LocationLink {
     private static final float COARSE_REJECT_MIN_M = 60f;
     private static final String ASKED = "location-asked";  // the "panel" preferences' key
     private static final String WIFI_ASKED = "wifi-location-asked";
+    private static final String ASKED_HERE = "location-asked-from-settings";
 
     static final int DEMAND_OFF = 0;
     static final int DEMAND_BALANCED = 1;
@@ -106,6 +107,21 @@ final class LocationLink {
         prefs.edit().putBoolean(WIFI_ASKED, true).apply();
         a.requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST);
+    }
+
+    /**
+     * The settings row's press: the first one shows Android's own prompt, like the first
+     * start does, and only a refusal that the system will not ask again sends the user to
+     * the app's page instead.
+     */
+    static boolean askFromSettings(Activity a) {
+        if (granted(a)) return true;
+        android.content.SharedPreferences prefs = a.getSharedPreferences("panel", Context.MODE_PRIVATE);
+        if (prefs.getBoolean(ASKED_HERE, false)) return false;
+        prefs.edit().putBoolean(ASKED_HERE, true).apply();
+        a.requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST);
+        return true;
     }
 
     static boolean granted(Context c) {

@@ -257,7 +257,7 @@
     <string name="settings_pin_screen_off">安卓系统手势在顶部和底部边缘仍然有效</string>
     <string name="location_access">Android 定位权限</string>
     <string name="location_allowed">已允许。还需在客体系统中为各应用授权。</string>
-    <string name="location_denied">未允许。如需在地图中定位，请点按此处，进入“权限 → 位置信息”，允许仅在使用 iDroid 时访问。</string>
+    <string name="location_denied">未允许。点按此处允许，仅在使用 iDroid 时访问位置信息。</string>
     <string name="settings_audio_effects">系统音效</string>
     <string name="settings_audio_effects_on">让客体音频走普通混音路径，使设备有机会应用系统音效（如杜比全景声 / 空间音频，视设备与耳机支持而定），可能提升音质；若发现铃声与振动不同步可关闭</string>
     <string name="settings_audio_effects_off">低延迟路径（默认），保持铃声与振动同步</string>
