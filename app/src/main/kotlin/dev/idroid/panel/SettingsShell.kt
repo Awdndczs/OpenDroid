@@ -200,7 +200,7 @@ internal fun Group(heading: String? = null, content: @Composable ColumnScope.() 
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MiuixTheme.colorScheme.surface),
+            .glassCard(RoundedCornerShape(20.dp)),
         content = content,
     )
 }

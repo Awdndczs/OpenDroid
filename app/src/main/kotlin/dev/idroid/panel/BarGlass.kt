@@ -5,11 +5,16 @@ package dev.idroid.panel
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.haooz.softglass.GlassMaterialLevel
 import com.haooz.softglass.GlassPreset
 import com.haooz.softglass.chromeStyle
 import com.haooz.softglass.backdrop.GlassEffectScope
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
 import com.haooz.softglass.glass.BarFill
@@ -49,4 +54,18 @@ fun barGlassEffects(style: SoftGlassStyle): GlassEffectScope.() -> Unit = {
     ) {
         applySoftGlass(style, width = size.width, height = size.height)
     }
+}
+/**
+ * The same material, for anything that is a card rather than the bar: the cards sample the very
+ * backdrop the bar does, so the wallpaper bends the same way through both.
+ */
+class GlassEnv(val backdrop: LayerBackdrop, val effects: GlassEffectScope.() -> Unit)
+
+val LocalGlassEnv = staticCompositionLocalOf<GlassEnv?> { null }
+
+/** A card's glass. Outside [LocalGlassEnv] it draws nothing, and the caller keeps its own fill. */
+@Composable
+fun Modifier.glassCard(shape: Shape): Modifier {
+    val env = LocalGlassEnv.current ?: return this
+    return drawBackdrop(backdrop = env.backdrop, shape = { shape }, effects = env.effects)
 }

@@ -70,6 +70,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -192,6 +193,9 @@ private fun Home(refresh: Int) {
     var settingsTick by remember { mutableIntStateOf(0) }
 
     val backdrop = rememberLayerBackdrop()
+    // Only the wallpaper: a card samples this, so a card's glass bends the paper and not the
+    // cards drawn beside it (which are inside the bar's layer).
+    val paper = rememberLayerBackdrop()
     val barStyle = rememberBarGlassStyle(dark)
     val effects = remember(barStyle) { barGlassEffects(barStyle) }
 
@@ -206,9 +210,12 @@ private fun Home(refresh: Int) {
         }
     }
 
+    val glassEnv = remember(paper, effects) { GlassEnv(paper, effects) }
+
     Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            Wallpaper(dark)
+            Box(Modifier.fillMaxSize().layerBackdrop(paper, recordKey = dark)) { Wallpaper(dark) }
             when (val r = route) {
                 Route.Devices -> Box(
                     Modifier
@@ -267,6 +274,8 @@ private fun Home(refresh: Int) {
                     open = made
                 }
             }
+        }
+
         }
 
         if (route == Route.Devices && open == null) {
@@ -375,7 +384,7 @@ private fun DeviceCard(install: Instances.Instance, dark: Boolean, isCurrent: Bo
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MiuixTheme.colorScheme.surface)
+            .glassCard(shape)
             .border(1.dp, Color.White.copy(alpha = if (dark) 0.06f else 0.7f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(16.dp),
@@ -418,7 +427,7 @@ private fun CardRow(title: String, subtitle: String? = null, noteColor: Color? =
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MiuixTheme.colorScheme.surface)
+            .glassCard(shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +480,7 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(MiuixTheme.colorScheme.surface)
+                        .glassCard(shape)
                         .border(1.dp, Color.White.copy(alpha = if (dark) 0.06f else 0.7f), shape)
                         .clickable { onPick(kind) }
                         .padding(16.dp),
