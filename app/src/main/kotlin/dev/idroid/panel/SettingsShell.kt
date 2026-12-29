@@ -22,7 +22,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,40 +114,60 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
 
     CompositionLocalProvider(LocalSheets provides sheets) {
-        Box(modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                if (page == SettingPage.Main) {
-                    Text(
-                        stringResource(R.string.settings_title),
-                        modifier = Modifier.padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 6.dp),
-                        style = MiuixTheme.textStyles.title1,
-                        color = MiuixTheme.colorScheme.onBackground,
-                    )
-                } else {
-                    PageTitle(s(pageTitleId(page))) { stack = stack.dropLast(1) }
-                }
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-                ) {
-                    key(version) {
-                        val changed: () -> Unit = { version++ }
-                        val go: (SettingPage) -> Unit = { stack = stack + it }
-                        Trace.mark("page=$page")
-                        when (page) {
-                            SettingPage.Main -> MainPage(context, sheets, go)
-                            SettingPage.Display -> DisplayPage(context, sheets, changed)
-                            SettingPage.Controls -> ControlsPage(context, sheets, changed)
-                            SettingPage.Apps -> AppsPage(context)
-                            SettingPage.Hardware -> HardwarePage(context, sheets, changed)
-                            SettingPage.Language -> LanguagePage(context, sheets, changed)
-                            SettingPage.Support -> SupportPage(context, sheets)
-                            SettingPage.About -> AboutPage(context, sheets, changed, go)
-                            SettingPage.Licenses -> LicensesPage(context, sheets, go)
-                            SettingPage.Text -> TextAssetPage(context)
-                            SettingPage.Advanced -> AdvancedPage(context, sheets, changed)
+        Box(modifier.fillMaxSize().clipToBounds()) {
+            // A page opened from one of these rows comes in from the right edge, as it would on the
+            // phone's own settings; going back takes it off the same edge.
+            AnimatedContent(
+                targetState = stack,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val forward = targetState.size > initialState.size
+                    val slide = tween<IntOffset>(durationMillis = 280)
+                    if (forward) {
+                        (slideInHorizontally(slide) { it } + fadeIn(tween(180))) togetherWith
+                            slideOutHorizontally(slide) { -it / 5 }
+                    } else {
+                        (slideInHorizontally(slide) { -it / 5 } + fadeIn(tween(180))) togetherWith
+                            slideOutHorizontally(slide) { it }
+                    }
+                },
+                label = "settingsPage",
+            ) { pages ->
+                val shown = pages.last()
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    if (shown == SettingPage.Main) {
+                        Text(
+                            stringResource(R.string.settings_title),
+                            modifier = Modifier.padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 6.dp),
+                            style = MiuixTheme.textStyles.title1,
+                            color = MiuixTheme.colorScheme.onBackground,
+                        )
+                    } else {
+                        PageTitle(s(pageTitleId(shown))) { stack = stack.dropLast(1) }
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                    ) {
+                        key(version) {
+                            val changed: () -> Unit = { version++ }
+                            val go: (SettingPage) -> Unit = { stack = stack + it }
+                            Trace.mark("page=$shown")
+                            when (shown) {
+                                SettingPage.Main -> MainPage(context, sheets, go)
+                                SettingPage.Display -> DisplayPage(context, sheets, changed)
+                                SettingPage.Controls -> ControlsPage(context, sheets, changed)
+                                SettingPage.Apps -> AppsPage(context)
+                                SettingPage.Hardware -> HardwarePage(context, sheets, changed)
+                                SettingPage.Language -> LanguagePage(context, sheets, changed)
+                                SettingPage.Support -> SupportPage(context, sheets)
+                                SettingPage.About -> AboutPage(context, sheets, changed, go)
+                                SettingPage.Licenses -> LicensesPage(context, sheets, go)
+                                SettingPage.Text -> TextAssetPage(context)
+                                SettingPage.Advanced -> AdvancedPage(context, sheets, changed)
+                            }
                         }
                     }
                 }
@@ -315,7 +344,7 @@ internal fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 28.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(MiuixTheme.colorScheme.surface)
+            .glassCard(RoundedCornerShape(24.dp))
             .padding(vertical = 8.dp),
         content = content,
     )

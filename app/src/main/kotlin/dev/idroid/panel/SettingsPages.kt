@@ -1019,7 +1019,8 @@ private fun EditableDialog(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .background(MiuixTheme.colorScheme.surface)
+                .clip(RoundedCornerShape(22.dp))
+                .glassCard(RoundedCornerShape(22.dp))
                 .padding(16.dp),
         ) {
             Text(title, style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.onSurface)
