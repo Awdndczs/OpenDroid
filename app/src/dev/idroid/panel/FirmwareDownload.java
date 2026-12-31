@@ -402,66 +402,19 @@ final class FirmwareDownload {
         if (cdOffset < 0 || cdOffset > device.ipswSize || cdSize > device.ipswSize - cdOffset)
             throw new Failed("central directory outside archive", false);
         ByteBuffer cd = ByteBuffer.wrap(get(cdOffset, (int) cdSize)).order(ByteOrder.LITTLE_ENDIAN);
-        boolean readAll = device.custom && device.members == null;
-        Set<String> wanted = new HashSet<>();
-        if (!readAll) {
-            if (onlyMember == null) {
-                Collections.addAll(wanted, device.members);
-            } else {
-                wanted.add(onlyMember);
-            }
+        // The table of names is a memory, not a rule. It can be a model picked before the archive
+        // was ever read, a table that came down with another model of the same kind, or a build
+        // Apple re-released under the same version — and then one name of it is not in the archive
+        // any more. The archive itself says what it holds (the rule fwprep's install follows), so
+        // a table that does not match it is replaced rather than obeyed.
+        List<Member> plan = null;
+        if (onlyMember != null) {
+            plan = named(cd, onlyMember);
+        } else if (device.members != null && device.sizes != null) {
+            plan = table(cd);
         }
-        List<FirmwareRange.ZipEntryInfo> entries;
-        try {
-            // A phone the picker chose has no table of member names: the archive itself says
-            // which ones iOS needs (the rule fwprep's install follows), so every name is read.
-            entries = FirmwareRange.parseCentralDirectory(cd, device.ipswSize, readAll ? null : wanted);
-        } catch (IOException e) {
-            throw new Failed(e.getMessage(), false);
-        }
-        if (readAll) {
-            List<Member> all = new ArrayList<>();
-            for (FirmwareRange.ZipEntryInfo e : entries) {
-                Member m = new Member();
-                m.name = e.name;
-                m.method = e.method;
-                m.crc = e.crc;
-                m.compressedSize = e.compressedSize;
-                m.size = e.size;
-                m.header = e.header;
-                all.add(m);
-            }
-            List<Member> picked = chooseByRule(all);
-            device.members = new String[picked.size()];
-            device.sizes = new long[picked.size()];
-            for (int i = 0; i < picked.size(); i++) {
-                device.members[i] = picked.get(i).name;
-                device.sizes[i] = picked.get(i).compressedSize;
-            }
-            if (context != null) Device.saveMembers(context);
-        }
-        List<Member> plan = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (FirmwareRange.ZipEntryInfo entry : entries) {
-            for (int i = 0; i < device.members.length; i++) {
-                if (device.members[i].equals(entry.name) && (onlyMember == null || onlyMember.equals(entry.name))) {
-                    if (!seen.add(entry.name))
-                        throw new Failed("duplicate member " + entry.name, false);
-                    if (entry.compressedSize != device.sizes[i] || (entry.method != 0 && entry.method != 8))
-                        throw new Failed(entry.name + " is not as expected", false);
-                    Member m = new Member();
-                    m.name = entry.name;
-                    m.method = entry.method;
-                    m.crc = entry.crc;
-                    m.compressedSize = entry.compressedSize;
-                    m.size = entry.size;
-                    m.header = entry.header;
-                    plan.add(m);
-                }
-            }
-        }
-        int expected = onlyMember == null ? device.members.length : 1;
-        if (plan.size() != expected) throw new Failed("the archive lacks members iDroid needs", false);
+        if (plan == null && onlyMember == null) plan = derive(cd);
+        if (plan == null) throw new Failed("the archive lacks members iDroid needs", false);
         // The smallest first: what goes wrong with the archive shows in seconds, not after gigabytes.
         java.util.Collections.sort(plan, (x, y) -> Long.compare(x.compressedSize, y.compressedSize));
         for (Member m : plan) {
@@ -473,6 +426,87 @@ final class FirmwareDownload {
             }
         }
         return plan;
+    }
+
+    /** One member, by name: what a retry of a single file asks for. Null when the archive has no such name. */
+    private List<Member> named(ByteBuffer cd, String onlyMember) throws IOException {
+        Set<String> wanted = new HashSet<>();
+        wanted.add(onlyMember);
+        List<FirmwareRange.ZipEntryInfo> entries;
+        try {
+            entries = FirmwareRange.parseCentralDirectory(cd, device.ipswSize, wanted);
+        } catch (IOException e) {
+            throw new Failed(e.getMessage(), false);
+        }
+        for (FirmwareRange.ZipEntryInfo e : entries) {
+            if (!onlyMember.equals(e.name)) continue;
+            if (e.method != 0 && e.method != 8) throw new Failed(e.name + " is not as expected", false);
+            return new ArrayList<>(Collections.singletonList(member(e)));
+        }
+        return null;
+    }
+
+    /** The members the table names, with the sizes it remembers. Null when the archive differs from it. */
+    private List<Member> table(ByteBuffer cd) throws IOException {
+        Set<String> wanted = new HashSet<>();
+        Collections.addAll(wanted, device.members);
+        List<FirmwareRange.ZipEntryInfo> entries;
+        try {
+            entries = FirmwareRange.parseCentralDirectory(cd, device.ipswSize, wanted);
+        } catch (IOException e) {
+            throw new Failed(e.getMessage(), false);
+        }
+        List<Member> plan = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (FirmwareRange.ZipEntryInfo entry : entries) {
+            for (int i = 0; i < device.members.length; i++) {
+                if (!device.members[i].equals(entry.name)) continue;
+                if (!seen.add(entry.name)) throw new Failed("duplicate member " + entry.name, false);
+                if (entry.compressedSize != device.sizes[i] || (entry.method != 0 && entry.method != 8))
+                    return null;
+                plan.add(member(entry));
+            }
+        }
+        return plan.size() == device.members.length ? plan : null;
+    }
+
+    /**
+     * The members read from the archive's own names, which then become the table: the rule below is
+     * what fwprep's install follows, so this is the answer whether or not a table was there before.
+     */
+    private List<Member> derive(ByteBuffer cd) throws IOException {
+        List<FirmwareRange.ZipEntryInfo> entries;
+        try {
+            entries = FirmwareRange.parseCentralDirectory(cd, device.ipswSize, null);
+        } catch (IOException e) {
+            throw new Failed(e.getMessage(), false);
+        }
+        if (device.members != null)
+            Log.w(TAG, "firmware: the archive is not " + String.join(" ", device.members) + ", reading its own names");
+        List<Member> all = new ArrayList<>();
+        for (FirmwareRange.ZipEntryInfo e : entries) all.add(member(e));
+        List<Member> picked = chooseByRule(all);
+        device.members = new String[picked.size()];
+        device.sizes = new long[picked.size()];
+        for (int i = 0; i < picked.size(); i++) {
+            device.members[i] = picked.get(i).name;
+            device.sizes[i] = picked.get(i).compressedSize;
+        }
+        // The weights are one per member of the table that was there: positions no longer mean it.
+        device.installWeights = null;
+        if (context != null) Device.saveMembers(context);
+        return picked;
+    }
+
+    private static Member member(FirmwareRange.ZipEntryInfo e) {
+        Member m = new Member();
+        m.name = e.name;
+        m.method = e.method;
+        m.crc = e.crc;
+        m.compressedSize = e.compressedSize;
+        m.size = e.size;
+        m.header = e.header;
+        return m;
     }
 
     /**

@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import android.Manifest
@@ -82,6 +84,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.State
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -690,6 +694,100 @@ private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: 
  * into a root here, and the system opens by itself when both are done. It is a page of the home,
  * so back keeps whatever has come down and the devices it returns to are the home's own list.
  */
+/**
+ * What the wait is like at one moment, read off the drawing thread and handed over whole: a tick
+ * changes one value the page compares, and nothing on disk is asked while it draws.
+ */
+private data class Wait(
+    val ready: Boolean = false,
+    val running: Boolean = false,
+    val installing: Boolean = false,
+    val downloaded: Boolean = false,
+    val have: Long = 0,
+    val done: Long = 0,
+    val whole: Long = 0,
+    val step: String = "",
+    val detail: String = "",
+    val tone: Int = 0,        // 0 the surface's own colour, 1 a warning, 2 a failure
+    val failed: Boolean = false,
+    val metered: Boolean = false,
+)
+
+/** One reading of the download, the unpacking and the root: the disk's answers, not the drawing's. */
+private fun readWait(context: Context, metered: Boolean): Wait {
+    val status = FirmwareDownload.status
+    val build = FirmwareInstall.status
+    val installing = DownloadService.installing()
+    val running = DownloadService.running()
+    val have = FirmwareDownload.have(context)
+    val whole = if (installing) FirmwareInstall.total() else FirmwareDownload.total(context)
+    val done = when {
+        installing -> build.done
+        running -> status.done
+        else -> have
+    }
+    var step = ""
+    var detail = ""
+    var tone = 0
+    var failed = build.phase == FirmwareInstall.Phase.FAILED
+    when {
+        installing -> {
+            step = FirmwareInstall.stepName()
+            detail = FirmwareInstall.progressDetail(context)
+        }
+        running -> when (status.phase) {
+            FirmwareDownload.Phase.CONNECTING -> detail = context.getString(R.string.firmware_connecting)
+            FirmwareDownload.Phase.DOWNLOADING ->
+                if (status.speed > 0) detail = context.getString(
+                    R.string.firmware_speed,
+                    Setup.bytes(status.speed.toLong()),
+                    Setup.duration(context, ((whole - done) / status.speed).toLong()),
+                )
+            FirmwareDownload.Phase.WAITING -> {
+                detail = context.getString(R.string.firmware_waiting, status.retryIn)
+                tone = 1
+            }
+            FirmwareDownload.Phase.VERIFYING -> detail = context.getString(R.string.firmware_verifying)
+            FirmwareDownload.Phase.PAUSED -> detail = context.getString(R.string.firmware_paused)
+            FirmwareDownload.Phase.FAILED -> {
+                detail = context.getString(
+                    R.string.firmware_error,
+                    if (status.noSpace) context.getString(R.string.firmware_no_space) else status.error ?: "",
+                )
+                tone = 2
+                failed = true
+            }
+            else -> Unit
+        }
+        else -> when {
+            FirmwareDownload.downloaded(context) -> detail = context.getString(R.string.firmware_downloaded)
+            status.phase == FirmwareDownload.Phase.PAUSED -> detail = context.getString(R.string.firmware_paused)
+            status.phase == FirmwareDownload.Phase.FAILED -> {
+                detail = context.getString(
+                    R.string.firmware_error,
+                    if (status.noSpace) context.getString(R.string.firmware_no_space) else status.error ?: "",
+                )
+                tone = 2
+                failed = true
+            }
+        }
+    }
+    return Wait(
+        ready = Kernel.hasFirmware(context),
+        running = running,
+        installing = installing,
+        downloaded = FirmwareDownload.downloaded(context),
+        have = have,
+        done = done,
+        whole = whole,
+        step = step,
+        detail = detail,
+        tone = tone,
+        failed = failed,
+        metered = metered,
+    )
+}
+
 @Composable
 private fun DownloadPage(
     install: Instances.Instance,
@@ -698,90 +796,53 @@ private fun DownloadPage(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    // What the download writes is not observed: the page asks again a few times a second.
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(400)
-            tick++
-        }
-    }
-    val ready = remember(tick) { Kernel.hasFirmware(context) }
-    val running = remember(tick) { DownloadService.running() }
-    val installing = remember(tick) { DownloadService.installing() }
-    val downloaded = remember(tick) { FirmwareDownload.downloaded(context) }
-    val have = remember(tick) { FirmwareDownload.have(context) }
-    val whole = remember(tick, installing) {
-        if (installing) FirmwareInstall.total() else FirmwareDownload.total(context)
-    }
-    val status = FirmwareDownload.status
-    val build = FirmwareInstall.status
-    val done = remember(tick, running, installing) {
-        when {
-            installing -> build.done
-            running -> status.done
-            else -> have
-        }
-    }
-    val fraction = if (whole > 0) (done.toFloat() / whole).coerceIn(0f, 1f) else 0f
-
-    // Both ends of the wait happen without a press: the root is built as soon as the firmware is
-    // in, and the system opens as soon as there is a root to open.
-    LaunchedEffect(ready) { if (ready) onOpen() }
-    LaunchedEffect(downloaded, installing) {
-        if (downloaded && !installing && !Kernel.hasFirmware(context)) DownloadService.start(context, false)
-    }
-    // Nor does the download wait for a press when the connection is a Wi-Fi: on mobile data it
-    // does, because a firmware is gigabytes and that is the user's to decide.
     val metered = remember {
         context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
     }
-    LaunchedEffect(Unit) {
+    // The page is drawn once and stays: what moves is this one value, and only the lines that show
+    // it read it — the glass behind them is not redrawn twice a second for a number.
+    val wait = remember(install.id) { mutableStateOf(Wait(metered = metered)) }
+    LaunchedEffect(install.id) {
+        while (true) {
+            wait.value = withContext(Dispatchers.IO) { readWait(context, metered) }
+            delay(400)
+        }
+    }
+    // Both ends of the wait happen without a press: the root is built as soon as the firmware is
+    // in, and the system opens as soon as there is a root to open. Each of them once.
+    var opened by remember(install.id) { mutableStateOf(false) }
+    var unpacking by remember(install.id) { mutableStateOf(false) }
+    LaunchedEffect(install.id) {
+        snapshotFlow { wait.value }.collect { w ->
+            if (w.ready) {
+                if (!opened) {
+                    opened = true
+                    onOpen()
+                }
+            } else if (w.downloaded && !w.installing && !unpacking) {
+                unpacking = true
+                DownloadService.start(context, false)
+            }
+        }
+    }
+    // Nor does the download wait for a press when the connection is a Wi-Fi: on mobile data it
+    // does, because a firmware is gigabytes and that is the user's to decide.
+    LaunchedEffect(install.id) {
         if (metered) return@LaunchedEffect
-        if (Kernel.hasFirmware(context) || DownloadService.running() || DownloadService.installing()) return@LaunchedEffect
-        if (FirmwareDownload.downloaded(context)) return@LaunchedEffect
+        val idle = withContext(Dispatchers.IO) {
+            !Kernel.hasFirmware(context) && !DownloadService.running() && !DownloadService.installing() &&
+                !FirmwareDownload.downloaded(context)
+        }
+        if (!idle) return@LaunchedEffect
         DownloadService.start(context, false)
         FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
         FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
     }
 
-    val secondary = MiuixTheme.colorScheme.onSurfaceSecondary
-    val amber = Color(0xFFF5A623)
-    val red = Color(0xFFFF453A)
-    val detail: Pair<String, Color> = when {
-        installing -> (FirmwareInstall.progressDetail(context)) to secondary
-        running -> when (status.phase) {
-            FirmwareDownload.Phase.CONNECTING -> context.getString(R.string.firmware_connecting) to secondary
-            FirmwareDownload.Phase.DOWNLOADING ->
-                if (status.speed > 0) context.getString(
-                    R.string.firmware_speed,
-                    Setup.bytes(status.speed.toLong()),
-                    Setup.duration(context, ((whole - done) / status.speed).toLong()),
-                ) to secondary
-                else "" to secondary
-            FirmwareDownload.Phase.WAITING ->
-                context.getString(R.string.firmware_waiting, status.retryIn) to amber
-            FirmwareDownload.Phase.VERIFYING -> context.getString(R.string.firmware_verifying) to secondary
-            FirmwareDownload.Phase.PAUSED -> context.getString(R.string.firmware_paused) to secondary
-            FirmwareDownload.Phase.FAILED -> context.getString(
-                R.string.firmware_error,
-                if (status.noSpace) context.getString(R.string.firmware_no_space) else status.error ?: "",
-            ) to red
-            else -> "" to secondary
-        }
-        downloaded -> context.getString(R.string.firmware_downloaded) to secondary
-        status.phase == FirmwareDownload.Phase.PAUSED -> context.getString(R.string.firmware_paused) to secondary
-        status.phase == FirmwareDownload.Phase.FAILED -> context.getString(
-            R.string.firmware_error,
-            if (status.noSpace) context.getString(R.string.firmware_no_space) else status.error ?: "",
-        ) to red
-        else -> "" to secondary
-    }
-
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageHeader(installName(install), onBack)
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-            val shape = RoundedCornerShape(22.dp)
+            val shape = remember { RoundedCornerShape(22.dp) }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -790,84 +851,104 @@ private fun DownloadPage(
                     .border(1.dp, Color.White.copy(alpha = if (dark) 0.06f else 0.7f), shape)
                     .padding(18.dp),
             ) {
-                Text(
-                    installName(install),
-                    style = MiuixTheme.textStyles.title4,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    installSystem(install),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = secondary,
-                )
-                Spacer(Modifier.height(18.dp))
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    progress = fraction,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    if (installing) FirmwareInstall.stepName() + " · " + (fraction * 100).roundToInt() + " %"
-                    else context.getString(R.string.firmware_progress, Setup.bytes(done), Setup.bytes(whole)),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                if (detail.first.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        detail.first,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = detail.second,
-                    )
-                }
+                WaitCard(wait, install)
             }
             Spacer(Modifier.height(16.dp))
-            if (!installing && downloaded) {
-                Text(
-                    context.getString(R.string.install_body),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = secondary,
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            if (!installing && !downloaded && !running && metered) {
-                Text(
-                    context.getString(R.string.firmware_metered, Setup.bytes(whole)),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = amber,
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            when {
-                // Downloaded but the unpacking failed: it is started again here, not silently.
-                !installing && downloaded && build.phase == FirmwareInstall.Phase.FAILED ->
-                    Button(
-                        onClick = { DownloadService.start(context, true) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text(context.getString(R.string.install_start)) }
-                !installing && !downloaded && running ->
-                    Button(
-                        onClick = { DownloadService.pause(context) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(),
-                    ) { Text(context.getString(R.string.firmware_pause)) }
-                !installing && !downloaded ->
-                    Button(
-                        onClick = {
-                            DownloadService.start(context, true)
-                            FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
-                            build.phase = FirmwareInstall.Phase.IDLE
-                            tick++
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Text(context.getString(if (have > 0) R.string.firmware_resume else R.string.firmware_download))
-                    }
-            }
+            WaitActions(
+                wait,
+                onStart = {
+                    DownloadService.start(context, true)
+                    FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
+                    FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
+                },
+                onPause = { DownloadService.pause(context) },
+            )
         }
+    }
+}
+
+/** The figure: the only lines that change while the download runs. */
+@Composable
+private fun WaitCard(state: State<Wait>, install: Instances.Instance) {
+    val w = state.value
+    val context = LocalContext.current
+    val secondary = MiuixTheme.colorScheme.onSurfaceSecondary
+    Text(
+        installName(install),
+        style = MiuixTheme.textStyles.title4,
+        fontWeight = FontWeight.Medium,
+        color = MiuixTheme.colorScheme.onSurface,
+    )
+    Text(installSystem(install), style = MiuixTheme.textStyles.footnote1, color = secondary)
+    Spacer(Modifier.height(18.dp))
+    val fraction = if (w.whole > 0) (w.done.toFloat() / w.whole).coerceIn(0f, 1f) else 0f
+    LinearProgressIndicator(
+        modifier = Modifier.fillMaxWidth(),
+        progress = fraction,
+    )
+    Spacer(Modifier.height(12.dp))
+    Text(
+        if (w.installing) w.step + " · " + (fraction * 100).roundToInt() + " %"
+        else context.getString(R.string.firmware_progress, Setup.bytes(w.done), Setup.bytes(w.whole)),
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurface,
+    )
+    if (w.detail.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            w.detail,
+            style = MiuixTheme.textStyles.footnote1,
+            color = when (w.tone) {
+                1 -> Color(0xFFF5A623)
+                2 -> Color(0xFFFF453A)
+                else -> secondary
+            },
+        )
+    }
+}
+
+/** What can be pressed, and the sentence that says why it is there. */
+@Composable
+private fun WaitActions(state: State<Wait>, onStart: () -> Unit, onPause: () -> Unit) {
+    val w = state.value
+    val context = LocalContext.current
+    val secondary = MiuixTheme.colorScheme.onSurfaceSecondary
+    if (!w.installing && w.downloaded) {
+        Text(
+            context.getString(R.string.install_body),
+            style = MiuixTheme.textStyles.footnote1,
+            color = secondary,
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+    if (!w.installing && !w.downloaded && !w.running && w.metered) {
+        Text(
+            context.getString(R.string.firmware_metered, Setup.bytes(w.whole)),
+            style = MiuixTheme.textStyles.footnote1,
+            color = Color(0xFFF5A623),
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+    when {
+        // Downloaded but the unpacking failed: it is started again here, not silently.
+        !w.installing && w.downloaded && w.failed ->
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(context.getString(R.string.install_start)) }
+        !w.installing && !w.downloaded && w.running ->
+            Button(
+                onClick = onPause,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(),
+            ) { Text(context.getString(R.string.firmware_pause)) }
+        !w.installing && !w.downloaded ->
+            Button(
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(context.getString(if (w.have > 0) R.string.firmware_resume else R.string.firmware_download)) }
     }
 }
 
