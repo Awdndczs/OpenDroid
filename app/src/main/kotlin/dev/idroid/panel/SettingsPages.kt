@@ -74,6 +74,18 @@ internal fun MainPage(context: Context, sheets: Sheets, go: (SettingPage) -> Uni
             )
         }
     }
+    // 打开 App 的第一屏：默认是这里，开关打开就直接进上次打开的系统。
+    var openLast by remember { mutableStateOf(LaunchPrefs.openLast(context)) }
+    Group {
+        ToggleRow(
+            s(R.string.settings_open_last),
+            summary = s(R.string.settings_open_last_detail),
+            checked = openLast,
+        ) { on ->
+            LaunchPrefs.setOpenLast(context, on)
+            openLast = on
+        }
+    }
     Group {
         if (current == Device.MAC) SettingRow(s(R.string.mac_desktop_title)) { go(SettingPage.Mac) }
         SettingRow(s(R.string.settings_cat_display)) { go(SettingPage.Display) }

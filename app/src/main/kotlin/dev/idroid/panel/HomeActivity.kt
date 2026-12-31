@@ -164,6 +164,12 @@ class HomeActivity : ComponentActivity() {
             jump.intValue++
             intent.removeExtra("settings")
         }
+        // 上次打开的系统：开关开着就这一次直接进去，首页留着当回来的地方。
+        val autoOpen = if (LaunchPrefs.openLast(this)) {
+            Instances.lastOpened(this)?.takeIf { Instances.installed(it, this) }?.also {
+                Instances.activate(applicationContext, it.id)
+            }
+        } else null
         setContent {
             val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
             DisposableEffect(Unit) {
@@ -176,7 +182,7 @@ class HomeActivity : ComponentActivity() {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
             MiuixTheme(controller = controller) {
-                Home(tick.intValue, jump.intValue)
+                Home(tick.intValue, jump.intValue, autoOpen)
                 glassDialog.value?.let { GlassDialogCard(it) { glassDialog.value = null } }
             }
         }
@@ -237,7 +243,7 @@ private sealed interface Route {
 private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
 @Composable
-private fun Home(refresh: Int, jump: Int = 0) {
+private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = null) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     var route by remember { mutableStateOf<Route>(Route.Devices) }
@@ -258,7 +264,7 @@ private fun Home(refresh: Int, jump: Int = 0) {
 
     // The system on screen, inside this window: its own page of the home, not a task that
     // opens over it. Set when a device is opened and cleared when the player goes back.
-    var open by remember { mutableStateOf<Instances.Instance?>(null) }
+    var open by remember { mutableStateOf(autoOpen) }
     // Installs made, opened or removed while the home stayed on screen: the list and the
     // settings are built again by these.
     var listTick by remember { mutableIntStateOf(0) }
@@ -999,6 +1005,8 @@ private fun installSystem(install: Instances.Instance): String {
  */
 private fun openInstall(context: Context, install: Instances.Instance) {
     Instances.activate(context.applicationContext, install.id)
+    // 下次开 App 时要打开的那个：记住的是真正进去过的系统，不是刚建好还没开的。
+    Instances.opened(context.applicationContext, install.id)
 }
 
 /** The install is made and the app opened: the guide (Setup) takes it from the firmware on. */

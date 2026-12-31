@@ -42,6 +42,8 @@ final class Instances {
     }
 
     private static final String POINTER = "instance";
+    /** The install a system was last opened on: the pointer moves when one is made, this does not. */
+    private static final String OPENED = "last-open";
     private static final String MARKER = ".migrated";
 
     private static volatile List<Instance> cache;
@@ -145,6 +147,20 @@ final class Instances {
     }
 
     // ---- choosing and making ----
+
+    /** The system of this install was opened: the one to open by itself next time (LaunchPrefs). */
+    static void opened(Context c, String id) {
+        if (id == null) return;
+        write(new File(c.getFilesDir(), OPENED), id);
+    }
+
+    /** The install whose system was opened last, or null when none was ever opened here. */
+    static Instance lastOpened(Context c) {
+        String id = text(new File(c.getFilesDir(), OPENED));
+        if (id == null) return null;
+        for (Instance i : list(c)) if (i.id.equals(id.trim())) return i;
+        return null;
+    }
 
     static synchronized void activate(Context c, String id) {
         Instance i = byId(c, id);

@@ -212,6 +212,8 @@
     <string name="settings_beta">接收测试版</string>
     <string name="settings_beta_detail">同时提示由最新代码构建的测试版（每次代码更新都会构建）</string>
     <string name="settings_beta_note">测试版发布前未经测试。关闭后，已安装的测试版会保留到下一个正式版：安卓不能用旧版本覆盖安装新版本。</string>
+    <string name="settings_open_last">启动时直接打开上次的系统</string>
+    <string name="settings_open_last_detail">关：App 先停在这个页面，系统从这里打开。开：上次打开的系统自己进去，按返回回到这里。</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_app">应用语言</string>
     <string name="settings_language_system">跟随系统</string>

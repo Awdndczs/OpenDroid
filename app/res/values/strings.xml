@@ -213,6 +213,8 @@
     <string name="settings_beta">Beta builds</string>
     <string name="settings_beta_detail">Also offer builds of the latest code, made at every change</string>
     <string name="settings_beta_note">Beta builds are published without being tested. Turned off, the one installed stays until the next release: Android does not install an older version over a newer one.</string>
+    <string name="settings_open_last">Open the last system at launch</string>
+    <string name="settings_open_last_detail">Off: the app opens on this page and a system opens from here. On: the system that was open last time opens by itself, and Back brings you here.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_app">App language</string>
     <string name="settings_language_system">System default</string>
