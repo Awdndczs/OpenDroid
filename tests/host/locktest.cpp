@@ -30,6 +30,8 @@
 #include "../../kernel/vm.h"
 
 static std::atomic<int> g_recoveries{0};
+static bool vision_guest;
+namespace idroid::identity { bool vision() { return vision_guest; } }
 
 namespace idroid {
 void logf(const char* fmt, ...) {
@@ -674,6 +676,36 @@ int main() {
         failures++;
       }
     }
+    // The host's own choice, where it runs out first: never what iOS cannot run without, and a
+    // suspended app before the one in use.
+    const int order[] = {
+        proc::oom_score_adj("/sbin/launchd", false),
+        proc::oom_score_adj(app, false),
+        proc::oom_score_adj(daemon, false),
+        proc::oom_score_adj(widget, false),
+        proc::oom_score_adj(app, true),
+    };
+    const char* ids_app =
+        "/System/Library/PrivateFrameworks/IDS.framework/identityservicesd.app/identityservicesd";
+    bool ordered = order[0] == 0 && order[4] <= 1000 && proc::oom_score_adj("", false) == 0 &&
+                   proc::oom_score_adj("/usr/libexec/backboardd", false) == 0 &&
+                   proc::oom_score_adj("/System/Library/CoreServices/SpringBoard.app/SpringBoard", true) == 0 &&
+                   proc::oom_score_adj(webkit, false) == order[1] &&
+                   proc::oom_score_adj("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/"
+                                       "com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+                                       false) == order[1] &&
+                   proc::oom_score_adj("/Applications/PosterBoard.app/PosterBoard", true) == order[1] &&
+                   proc::oom_score_adj("/Applications/InputUI.app/InputUI", true) == order[1] &&
+                   proc::oom_score_adj("/Applications/Spotlight.app/Spotlight", true) == order[1] &&
+                   proc::oom_score_adj("/System/Library/CoreServices/Carousel.app/Carousel", false) == order[1] &&
+                   proc::oom_score_adj("/System/Library/CoreServices/Carousel.app/Carousel", true) == order[1] &&
+                   proc::oom_score_adj(ids_app, false) == order[2] &&
+                   proc::oom_score_adj(ids_app, true) == order[2];
+    for (size_t i = 1; i < sizeof order / sizeof *order; ++i) ordered &= order[i - 1] < order[i];
+    if (!ordered) {
+      printf("oom_score_adj: FAILED\n");
+      failures++;
+    }
     // A 16 GB host still keeps WebKit until 6%.
     if (proc::shed_tier(webkit, 8, big) != -1 || proc::shed_tier(webkit, 5, big) != 1) {
       printf("shed_tier(16 GB, WebKit at 8%% and 5%%): FAILED\n");
@@ -688,6 +720,38 @@ int main() {
           calm.shed_idle_daemons || calm.swap_budget != 0 || calm.elevated_pressure) {
         printf("swap_pressure_policy(calm): FAILED\n");
         failures++;
+      }
+      // Small swap: tighten the idle window before the general swap policy can run.
+      auto tight = [](long free, long avail, int live, bool mac = false, int64_t hidden = 0) {
+        return proc::swap_pressure_policy(7504588, avail, 3752288, free, hidden, mac, live);
+      };
+      const auto near = tight(938072, 1250700, 180);
+      if (!near.expedite_idle_exit || near.shed_idle_daemons ||
+          tight(938073, 1250700, 180).expedite_idle_exit ||
+          tight(800000, 1250700, 140).expedite_idle_exit ||
+          tight(800000, 1250700, 180, true).expedite_idle_exit ||
+          tight(800000, 1250700, 180, false, kSec).expedite_idle_exit ||
+          tight(800000, 1700000, 180).expedite_idle_exit ||
+          tight(-1, 1250700, 180).expedite_idle_exit ||
+          proc::swap_pressure_policy(7504588, 1250700, 0, 0, 0, false, 180).expedite_idle_exit ||
+          proc::swap_pressure_policy(7504588, 1250700, 1024000, 5000, 0, false, 180).expedite_idle_exit ||
+          !tight(222184, 651148, 180).shed_idle_daemons) {
+        printf("swap_pressure_policy(small swap): FAILED\n");
+        failures++;
+      }
+      // Tight swap expediting must not shrink a larger <= 6.5 GiB idle-exit budget (4 -> 2).
+      {
+        proc::IdleExitPolicy low_iep{};
+        low_iep.budget = 4;
+        proc::IdleExitPolicy zero_iep{};
+        proc::SwapPressurePolicy calm_sp{};
+        if (proc::effective_idle_exit_budget(low_iep, near) != 4 ||
+            proc::effective_idle_exit_budget(zero_iep, near) != 2 ||
+            proc::effective_idle_exit_budget(low_iep, calm_sp) != 4 ||
+            proc::effective_idle_exit_budget(zero_iep, calm_sp) != 0) {
+          printf("effective_idle_exit_budget: FAILED\n");
+          failures++;
+        }
       }
       // Pudding foreground high swap: 12 GB RAM (ram_gb=11), 19% avail, 60% swap used -> keep 8
       // most-recent user apps (>=180s), at most 1 helper .app, shed clean idle daemons, tighten
@@ -737,18 +801,25 @@ int main() {
         printf("swap_pressure_policy(severe 12GB): FAILED\n");
         failures++;
       }
-      // Scaling across RAM tiers: 6 GB (5.7M kB, ram_gb=5) vs 8 GB (7.8M kB, ram_gb=7) vs 16 GB (15.5M kB, ram_gb=15).
+      // Scaling across RAM tiers: 6 GB (5.7M kB, <= 6.5 GiB low-RAM policy) vs 8 GB (7.8M kB,
+      // ram_gb=7) vs 16 GB (15.5M kB, ram_gb=15).
       const auto fg6 = proc::swap_pressure_policy(5700000, 1500000, 6000000, 3000000, 0, false, 120);
       const auto bg6 = proc::swap_pressure_policy(5700000, 1500000, 6000000, 4000000, 35 * kSec, false, 120);
+      const auto low6 = proc::swap_pressure_policy(5585000, 880000, 4194300, 1200000, 0, false, 150);
       const auto fg8 = proc::swap_pressure_policy(7800000, 2000000, 8000000, 4000000, 0, false, 120);
       const auto bg8 = proc::swap_pressure_policy(7800000, 2000000, 8000000, 5500000, 35 * kSec, false, 120);
       const auto fg16 = proc::swap_pressure_policy(15500000, 4000000, 16000000, 8000000, 0, false, 120);
       const auto bg16 = proc::swap_pressure_policy(15500000, 4000000, 16000000, 11000000, 35 * kSec, false, 120);
-      if (fg6.keep_suspended_apps != 4 || bg6.keep_suspended_apps != 3 ||
+      if (fg6.keep_suspended_apps != 2 || fg6.keep_suspended_helpers != 0 ||
+          fg6.min_suspended_ns != 60 * kSec || !fg6.shed_idle_daemons ||
+          fg6.early_appex_limit != 4 || fg6.swap_budget != 6 ||
+          bg6.keep_suspended_apps != 2 || bg6.min_suspended_ns != 45 * kSec ||
+          low6.keep_suspended_apps != 1 || low6.min_suspended_ns != 30 * kSec ||
+          !low6.shed_idle_daemons || low6.early_appex_limit != 4 || low6.swap_budget != 6 ||
           fg8.keep_suspended_apps != 5 || bg8.keep_suspended_apps != 4 ||
           fg16.keep_suspended_apps != 11 || bg16.keep_suspended_apps != 8) {
-        printf("swap_pressure_policy(ram scaling): FAILED (6G=%d/%d 8G=%d/%d 16G=%d/%d)\n",
-               fg6.keep_suspended_apps, bg6.keep_suspended_apps,
+        printf("swap_pressure_policy(ram scaling): FAILED (6G=%d/%d/low=%d 8G=%d/%d 16G=%d/%d)\n",
+               fg6.keep_suspended_apps, bg6.keep_suspended_apps, low6.keep_suspended_apps,
                fg8.keep_suspended_apps, bg8.keep_suspended_apps,
                fg16.keep_suspended_apps, bg16.keep_suspended_apps);
         failures++;
@@ -760,6 +831,14 @@ int main() {
         printf("is_protected_daemon(idroid bridges): FAILED\n");
         failures++;
       }
+      vision_guest = true;
+      if (!proc::is_protected_daemon("/System/Library/CoreServices/SurfBoard.app/SurfBoard") ||
+          !proc::is_protected_daemon("/usr/libexec/wakeboardd") ||
+          !proc::is_resume_warm_shell("/System/Library/CoreServices/SurfBoard.app/SurfBoard")) {
+        printf("visionOS shell protection: FAILED\n");
+        return 1;
+      }
+      vision_guest = false;
       if (!proc::is_resume_warm_shell("/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
           !proc::is_resume_warm_shell("/System/Library/CoreServices/Carousel.app/Carousel") ||
           !proc::is_resume_warm_shell("/Applications/PineBoard.app/PineBoard") ||
@@ -821,9 +900,19 @@ int main() {
         const auto fg_iep = proc::idle_exit_policy(120 * kSec, 0, 120, false);
         // Background >= 15 s with > 65 procs: 30 s clean window, budget 3.
         const auto bg_iep = proc::idle_exit_policy(120 * kSec, 20 * kSec, 90, false);
+        // Low-RAM (<= 6.5 GiB, e.g. 6 GB phone with 5.33 GiB MemTotal): shorter boot grace (60 s),
+        // tighter foreground/background thresholds, and higher budget (4) while 8 GB+ keeps defaults.
+        const auto low_boot = proc::idle_exit_policy(55 * kSec, 0, 120, false, 5585000);
+        const auto low_fg = proc::idle_exit_policy(65 * kSec, 0, 70, false, 5585000);
+        const auto low_bg = proc::idle_exit_policy(65 * kSec, 20 * kSec, 55, false, 5585000);
+        const auto hi_fg = proc::idle_exit_policy(120 * kSec, 0, 120, false, 7800000);
         if (mac_iep.budget != 0 || boot_iep.budget != 0 || lean_iep.budget != 0 ||
             fg_iep.budget != 2 || fg_iep.min_idle_ns != 120 * kSec ||
-            bg_iep.budget != 3 || bg_iep.min_idle_ns != 30 * kSec) {
+            bg_iep.budget != 3 || bg_iep.min_idle_ns != 30 * kSec ||
+            low_boot.budget != 0 ||
+            low_fg.budget != 4 || low_fg.min_idle_ns != 45 * kSec ||
+            low_bg.budget != 4 || low_bg.min_idle_ns != 20 * kSec ||
+            hi_fg.budget != 2 || hi_fg.min_idle_ns != 120 * kSec) {
           printf("idle_exit_policy: FAILED\n");
           failures++;
         }

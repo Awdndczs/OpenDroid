@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.idroid.panel">
-    <!-- No versionCode or versionName here: scripts/build-apk.sh takes them from git. -->
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The package's name, its versions and the SDK levels are in app/build.gradle.kts. -->
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -49,12 +49,12 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
+    <!-- Debuggable in every build, so that run-as reaches the app's data directory. -->
     <application
         android:name=".IdroidApp"
         android:label="OpenDroid"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
-        android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Panel">
         <!-- The app's first screen: the devices here, the settings, adding another. -->
@@ -100,6 +100,22 @@
             android:name=".WatchActivity$Crown"
             android:process=":watch"
             android:exported="false" />
+        <!-- A desktop window opened again in the device's shape (DesktopWindow): no window, a
+             task of its own, gone from the recent apps. -->
+        <activity
+            android:name=".DesktopReshape"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="dev.idroid.panel.reshape"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+        <activity
+            android:name=".DisplayActivity"
+            android:exported="false"
+            android:label="@string/settings_cat_display"
+            android:theme="@style/Theme.Idroid"
+            android:taskAffinity="dev.idroid.panel.settings"
+            android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
             android:exported="false"
@@ -221,6 +237,21 @@
             <intent-filter>
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
+        </provider>
+        <!-- AndroidX's own start-up, in every process of the app: only the profile installer is of
+             use here. The emoji one looks for a font in other apps, the lifecycle one is its part. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="dev.idroid.open.androidx-startup"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:authorities">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+            <meta-data
+                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+                tools:node="remove" />
         </provider>
     </application>
 </manifest>

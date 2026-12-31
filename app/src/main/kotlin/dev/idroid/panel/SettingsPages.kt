@@ -388,7 +388,7 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
                 val turnip = Gpu.TurnipMode.current(context)
                 SettingRow(
                     s(R.string.settings_turnip_mode),
-                    summary = s(R.string.settings_turnip_detail, context.getString(turnip.label)),
+                    summary = s(R.string.settings_turnip_help, context.getString(turnip.label)),
                     help = s(R.string.settings_turnip_help),
                 ) {
                     val all = Gpu.TurnipMode.values().toList()

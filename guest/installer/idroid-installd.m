@@ -56,6 +56,7 @@
 #import "install_registration.h"
 #import "jb_sync.h"
 #import "network_check.h"
+#include "pkg_spawn.h"
 
 @interface LSApplicationWorkspace : NSObject
 + (instancetype)defaultWorkspace;
@@ -143,16 +144,11 @@ static int orientationLockHelper(const char *what) {
   return [server isOrientationLocked] ? 1 : 0;
 }
 
-// tvOS SDK marks posix_spawn unavailable even though libSystem exports it.
-extern int idroid_posix_spawn(pid_t *, const char *, const posix_spawn_file_actions_t *,
-                              const posix_spawnattr_t *, char *const[], char *const[])
-    __asm__("_posix_spawn");
-
 // Runs the helper: 1 locked, 0 unlocked, -1 no answer (killed after 5 s).
 static int runOrientationHelper(const char *what) {
   char *argv[] = {(char *)kSelf, (char *)kOrientationHelper, (char *)what, NULL};
   pid_t pid;
-  int err = idroid_posix_spawn(&pid, kSelf, NULL, NULL, argv, *_NSGetEnviron());
+  int err = pkgSpawn(&pid, kSelf, NULL, 0, argv, *_NSGetEnviron());
   if (err != 0) {
     NSLog(@"orientation-lock helper: %s", strerror(err));
     return -1;
@@ -368,23 +364,108 @@ static NSDictionary* bundleInfo(NSString* dir, NSMutableDictionary<NSString*, id
   return ok ? info : nil;
 }
 
+static NSString* frameworkNeedleForRel(NSString* relUnderFrameworks) {
+  NSRange slash = [relUnderFrameworks rangeOfString:@"/"];
+  if (slash.location != NSNotFound) {
+    NSString* top = [relUnderFrameworks substringToIndex:slash.location];
+    if ([top hasSuffix:@".framework"]) return [NSString stringWithFormat:@"/%@/", top];
+  }
+  NSString* base = relUnderFrameworks.lastPathComponent;
+  if (base.length) return [NSString stringWithFormat:@"/%@", base];
+  return nil;
+}
+
+static void ensureSharedFwScan(NSString* appDir, NSArray<NSString*>* appEntries,
+                               AdhocFrameworkScan* sharedScan, BOOL* sharedScanned) {
+  if (!sharedScan || !sharedScanned || *sharedScanned) return;
+  *sharedScanned = YES;
+  if (!appDir || !appEntries.count) return;
+  for (NSString* rel in appEntries) {
+    if (![rel hasPrefix:@"Frameworks/"]) continue;
+    NSString* sub = [rel substringFromIndex:11 /* strlen("Frameworks/") */];
+    NSString* needle = frameworkNeedleForRel(sub);
+    if (!needle) continue;
+    NSString* full = [appDir stringByAppendingPathComponent:rel];
+    adhoc_fw_scan_add(sharedScan, full.fileSystemRepresentation, needle.UTF8String);
+  }
+}
+
+static BOOL binaryNeedsCloudKit(NSString* exePath, NSString* bundleDir, BOOL isAppex,
+                                NSString* appDir, NSArray<NSString*>* appEntries,
+                                AdhocFrameworkScan* sharedScan, BOOL* sharedScanned) {
+  if (adhoc_macho_links_dylib(exePath.fileSystemRepresentation, "/CloudKit.framework/")) return YES;
+  if (!appDir || !appEntries.count) return NO;
+  ensureSharedFwScan(appDir, appEntries, sharedScan, sharedScanned);
+  if (!isAppex) {
+    if (!sharedScan) return NO;
+    for (size_t i = 0; i < sharedScan->count; ++i) {
+      if (sharedScan->items[i].links_cloudkit) return YES;
+    }
+    return NO;
+  }
+  NSString* appSlash = [appDir hasSuffix:@"/"] ? appDir : [appDir stringByAppendingString:@"/"];
+  NSString* localFwPrefix = nil;
+  if ([bundleDir hasPrefix:appSlash]) {
+    localFwPrefix =
+        [[[bundleDir substringFromIndex:appSlash.length] stringByAppendingString:@"/"]
+            stringByAppendingString:@"Frameworks/"];
+  }
+  NSMutableArray<NSString*>* paths = [NSMutableArray array];
+  NSMutableArray<NSString*>* needles = [NSMutableArray array];
+  if (localFwPrefix) {
+    for (NSString* rel in appEntries) {
+      if (![rel hasPrefix:localFwPrefix]) continue;
+      NSString* sub = [rel substringFromIndex:localFwPrefix.length];
+      NSString* needle = frameworkNeedleForRel(sub);
+      if (!needle) continue;
+      [paths addObject:[appDir stringByAppendingPathComponent:rel]];
+      [needles addObject:needle];
+    }
+  }
+  NSUInteger count = paths.count;
+  const char** cPaths = count ? calloc(count, sizeof(const char*)) : NULL;
+  const char** cNeedles = count ? calloc(count, sizeof(const char*)) : NULL;
+  if (count && (!cPaths || !cNeedles)) {
+    free(cPaths);
+    free(cNeedles);
+    return NO;
+  }
+  for (NSUInteger i = 0; i < count; ++i) {
+    cPaths[i] = paths[i].fileSystemRepresentation;
+    cNeedles[i] = needles[i].UTF8String;
+  }
+  BOOL needed = adhoc_binary_needs_cloudkit_cached(exePath.fileSystemRepresentation, sharedScan,
+                                                   cPaths, cNeedles, count);
+  free(cPaths);
+  free(cNeedles);
+  return needed;
+}
+
 // Ad-hoc signs the Mach-O at `path` if it is unsigned, or re-signs an app/appex main
 // executable whose existing signature lacks keychain entitlements. Its signing identifier
 // is its parent bundle's CFBundleIdentifier if an Info.plist sits beside it, otherwise its
 // own name. The main executable of an app or app extension bundle gets the team and
-// keychain entitlements.
+// keychain entitlements (plus CloudKit entitlements when it or its embedded/shared
+// frameworks link CloudKit.framework, which otherwise aborts unsigned apps on launch).
 static enum AdhocSignResult signBinary(NSString* path, NSMutableDictionary<NSString*, id>* cache,
-                                         BOOL allowResign) {
+                                       BOOL allowResign, NSString* appDir,
+                                       NSArray<NSString*>* appEntries,
+                                       AdhocFrameworkScan* sharedScan, BOOL* sharedScanned) {
   NSString* dir = path.stringByDeletingLastPathComponent;
   NSDictionary* info = bundleInfo(dir, cache);
   NSString* ident = info ? info[@"CFBundleIdentifier"] : path.lastPathComponent;
   id exe = info[@"CFBundleExecutable"];
+  BOOL isApp = [dir.pathExtension isEqualToString:@"app"];
+  BOOL isAppex = [dir.pathExtension isEqualToString:@"appex"];
   BOOL main = [exe isKindOfClass:NSString.class] && [exe isEqualToString:path.lastPathComponent] &&
-              ([dir.pathExtension isEqualToString:@"app"] || [dir.pathExtension isEqualToString:@"appex"]);
+              (isApp || isAppex);
+  BOOL cloudkit = main && allowResign &&
+                  binaryNeedsCloudKit(path, dir, isAppex, appDir, appEntries,
+                                      sharedScan, sharedScanned);
   struct AdhocSignInfo sign = {ident.UTF8String, kSideloadTeam, NULL, 0, NULL, 0, !allowResign};
   uint8_t *xml = NULL, *der = NULL;
-  if (main && !adhoc_app_entitlements(kSideloadTeam, ident.UTF8String, &xml, &sign.ents_xml_len, &der,
-                                      &sign.ents_der_len))
+  if (main && !adhoc_app_entitlements_full(kSideloadTeam, ident.UTF8String, NULL, cloudkit,
+                                           &xml, &sign.ents_xml_len, &der, &sign.ents_der_len))
     return ADHOC_SIGN_ERROR;
   sign.ents_xml = xml;
   sign.ents_der = der;
@@ -392,7 +473,8 @@ static enum AdhocSignResult signBinary(NSString* path, NSMutableDictionary<NSStr
   free(xml);
   free(der);
   if (main && result == ADHOC_SIGN_SIGNED)
-    NSLog(@"%@: signed with the keychain access group %s.%@", path.lastPathComponent, kSideloadTeam, ident);
+    NSLog(@"%@: signed with the keychain access group %s.%@%@", path.lastPathComponent, kSideloadTeam, ident,
+          cloudkit ? @" and CloudKit entitlements" : @"");
   return result;
 }
 
@@ -603,11 +685,14 @@ static NSString* installEntry(NSString* entry, NSString** name, NSString** insta
   // kernel/bsd.cpp's folder_provider() and GuestFiles.differs() compare the bundled Assistant's
   // binaries byte-for-byte with the APK copy, so keep existing signatures intact for it.
   BOOL allowResign = ![bundleID isEqual:@"dev.idroid.install"];
+  AdhocFrameworkScan sharedFwScan = {NULL, 0, 0};
+  BOOL sharedFwScanned = NO;
   for (NSString* rel in entries) {
     @autoreleasepool {
       NSString* full = [app stringByAppendingPathComponent:rel];
-      chmod(full.fileSystemRepresentation, 0755);
-      enum AdhocSignResult sr = signBinary(full, infoCache, allowResign);
+      makeExecutable(full);
+      enum AdhocSignResult sr =
+          signBinary(full, infoCache, allowResign, app, entries, &sharedFwScan, &sharedFwScanned);
       if (sr == ADHOC_SIGN_SIGNED) {
         ++signedCount;
       } else if (sr == ADHOC_SIGN_ERROR) {
@@ -617,6 +702,7 @@ static NSString* installEntry(NSString* entry, NSString** name, NSString** insta
       }
     }
   }
+  adhoc_fw_scan_free(&sharedFwScan);
   if (signError) return signError;
   if (signedCount > 0) NSLog(@"%@: ad-hoc signed %u unsigned Mach-O binaries", bundleID, signedCount);
 
@@ -688,7 +774,7 @@ static void registerJBApps(void) {
         return b;
       },
       ^enum AdhocSignResult(NSString* binaryPath, NSMutableDictionary<NSString*, id>* infoCache) {
-        return signBinary(binaryPath, infoCache, NO);
+        return signBinary(binaryPath, infoCache, NO, nil, nil, NULL, NULL);
       },
       rebuildRegistration,
       ^BOOL(NSString* bundleID, NSString* expectedPath, NSDictionary* info) {
@@ -966,7 +1052,7 @@ static void prepareBootstrap(void) {
             NULL,
         };
         pid_t pid = -1;
-        int rc = idroid_posix_spawn(&pid, argv[0], NULL, NULL, argv, envp);
+        int rc = pkgSpawn(&pid, argv[0], NULL, 0, argv, envp);
         if (rc == 0) {
           int status = 0;
           while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}

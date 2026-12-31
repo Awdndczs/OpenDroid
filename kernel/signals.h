@@ -205,6 +205,11 @@ int thread_get_state_port(uint32_t port, uint32_t flavor, uint32_t* out, uint32_
 int thread_info_port(uint32_t port, int32_t flavor, uint32_t* out, uint32_t* count);
 void set_dispatchqueue_offset(uint64_t off);
 bool try_heal_zero_x18_tsd_fault(ucontext_t* uc, uint64_t faddr, uint64_t tsd);
+// True when a synchronous SIGSEGV at a null (or PAC-tagged null) PC came from guest execution
+// rather than host code. `from_guest` comes from idroid_signal_entry checking whether the
+// interrupted TPIDR_EL0 matched this thread's ThreadHost*.
+bool is_guest_null_pc_fault(int sig, int si_code, uint64_t pc, uint64_t fault_addr,
+                            const ThreadHost* th, uint64_t sp, uint64_t lr, bool from_guest);
 // Where a system call returns to guest code: stops there while the thread is suspended.
 void stop_if_suspended(ThreadHost* th, ucontext_t* uc);
 
@@ -243,6 +248,13 @@ int guest_cancelable_poll(ThreadHost* th, pollfd* fds, nfds_t count, int timeout
 int guest_sigaltstack(ThreadHost* th, uint64_t nss_addr, uint64_t oss_addr);
 bool guest_sigreturn(ThreadHost* th, ucontext_t* uc, uint64_t uctx_addr, int infostyle, int* err_out);
 bool guest_signal_is_caught(int dsig);
+// Whether a signal the process sends itself goes to the host, which holds it while it is blocked
+// and otherwise runs its handler or takes its default action, as Darwin does. Not one the process
+// ignores, which XNU forgets even where it is blocked (Linux would keep it, and ends a process on
+// SIGIO), nor the signals of a fault, SIGEMT and SIGINFO, which ikernel keeps or Linux has not. And
+// not one whose default is to stop: the host would stop the other threads wherever they are, also
+// with a lock of the shared arena held, for which every other process then waits.
+bool guest_signal_for_host(int dsig);
 bool guest_signal_has_pending(ThreadHost* th);
 // The signals pending for the thread and blocked (sigpending), as a Darwin 32-bit mask.
 uint32_t guest_sigpending(ThreadHost* th);

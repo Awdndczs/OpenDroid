@@ -40,7 +40,11 @@ STUBS.update({
         public Runnable onRegisterDefault;
         public java.util.Map<Network,LinkProperties> links = new java.util.HashMap<>();
         public java.util.Map<Network,NetworkCapabilities> caps = new java.util.HashMap<>();
-        public Network getActiveNetwork() { return active; }
+        public boolean seedFails;
+        public Network getActiveNetwork() {
+            if (seedFails) throw new SecurityException("active network unavailable");
+            return active;
+        }
         public Network[] getAllNetworks() { return new Network[0]; }
         public LinkProperties getLinkProperties(Network n) { return links.get(n); }
         public NetworkCapabilities getNetworkCapabilities(Network n) {
@@ -91,7 +95,7 @@ STUBS.update({
             return Integer.parseInt(name);
         }
     """,
-    "dev.idroid.panel.WifiLink": "static void refresh() {}",
+    "dev.idroid.panel.WifiLink": "static int updates; static void refresh() { ++updates; }",
 })
 STUBS["android.net.LinkProperties"] = STUBS["android.net.LinkProperties"].replace(
     "public java.util.List<LinkAddress> getLinkAddresses() { return java.util.Collections.emptyList(); }",
@@ -156,6 +160,23 @@ public class TransportReplay {
         NetworkCapabilities cell=new NetworkCapabilities(1); cell.metered=true; cm.caps.put(a,cell);
         cm.caps.put(a,wifi); // Deliberately stale synchronous service reply.
         cm.primary.onCapabilitiesChanged(a,cell); expect(0x076d);
+        // A repeated callback can arrive when a new staging file cannot be written.
+        Path staging = Files.createDirectory(home.resolve("network-v4.tmp"));
+        Path blocker = Files.createFile(staging.resolve("blocker"));
+        int updates = WifiLink.updates;
+        cm.primary.onCapabilitiesChanged(a,cell);
+        expectLink(0x076d, "192.0.2.1", "192.0.2.53");
+        if (WifiLink.updates == updates) throw new AssertionError("skipped Wi-Fi refresh");
+        cm.primary.onLinkPropertiesChanged(a,link("7","192.0.2.1","192.0.2.54"));
+        expectLink(0x076d, "192.0.2.1", "192.0.2.54");
+        // A genuinely changed route must still withdraw both stale files on failure.
+        cm.primary.onLinkPropertiesChanged(a,link("7","192.0.2.2","192.0.2.55"));
+        if (Files.exists(home.resolve("network-v4")) || Files.size(home.resolve("network-dns")) != 0)
+            throw new AssertionError("kept stale routes or DNS");
+        Files.delete(blocker);
+        Files.delete(staging);
+        cm.primary.onLinkPropertiesChanged(a,p);
+        expectLink(0x076d, "192.0.2.1", "192.0.2.53");
         cell.temporary=true; cm.primary.onCapabilitiesChanged(a,cell); expect(0x072d);
         cm.caps.put(a,wifi); wifi.metered=true; cm.primary.onCapabilitiesChanged(a,wifi); expect(0x0767);
         wifi.metered=false; cm.primary.onCapabilitiesChanged(a,wifi); expect(0x0727);
@@ -242,6 +263,42 @@ public class TransportReplay {
         cm.vpn.onLost(defaultVpn);
         cm.primary.onLost(defaultVpn);
         expectNoLink();
+        // A non-default full-tunnel VPN's onLinkPropertiesChanged callback is authoritative
+        // even when synchronous cm.getLinkProperties(vpn) still returns stale routes or DNS.
+        cm.active = a;
+        cm.primary.onAvailable(a);
+        cm.primary.onCapabilitiesChanged(a, wifi);
+        cm.primary.onLinkPropertiesChanged(a, p);
+        expectLink(0x0727, "192.0.2.1", "192.0.2.53");
+        Network sideVpn = new Network();
+        LinkProperties staleSide = link("13", "198.51.100.2", "198.51.100.52");
+        staleSide.routes = java.util.Collections.singletonList(new RouteInfo("10.0.0.0", 8));
+        LinkProperties freshSide = link("13", "198.51.100.8", "198.51.100.58");
+        freshSide.routes = java.util.Arrays.asList(
+                new RouteInfo("0.0.0.1", 1), new RouteInfo("128.0.0.1", 1));
+        cm.links.put(sideVpn, staleSide);
+        cm.caps.put(sideVpn, vpn);
+        cm.vpn.onAvailable(sideVpn);
+        expectLink(0x0727, "192.0.2.1", "192.0.2.53");
+        cm.vpn.onLinkPropertiesChanged(sideVpn, freshSide);
+        expect(0x0d65, 0x0727);
+        byte[] sideBytes = Files.readAllBytes(home.resolve("network-v4"));
+        byte[] sideAddr = java.util.Arrays.copyOfRange(sideBytes, 0, 4);
+        if (!InetAddress.getByAddress(sideAddr).getHostAddress().equals("198.51.100.8"))
+            throw new AssertionError("stale non-default VPN address");
+        if (!new String(Files.readAllBytes(home.resolve("network-dns")), "UTF-8").equals("198.51.100.58\n"))
+            throw new AssertionError("stale non-default VPN DNS");
+        // An explicit null callback update withdraws the VPN instead of falling back to stale data.
+        cm.links.put(sideVpn, freshSide);
+        cm.vpn.onLinkPropertiesChanged(sideVpn, null);
+        expectLink(0x0727, "192.0.2.1", "192.0.2.53");
+        // Losing and re-adding the same Network instance clears the cached properties.
+        cm.vpn.onLost(sideVpn);
+        cm.links.put(sideVpn, freshSide);
+        cm.vpn.onAvailable(sideVpn);
+        expect(0x0d65, 0x0727);
+        cm.vpn.onLost(sideVpn);
+        expectLink(0x0727, "192.0.2.1", "192.0.2.53");
         // If the active network disappears during callback registration, start()
         // must not seed and publish its disconnected properties.
         Path startupHome = Files.createDirectory(home.resolve("startup"));
@@ -251,6 +308,35 @@ public class TransportReplay {
         cm.onRegisterDefault = () -> { cm.active = null; cm.links.remove(a); };
         NetworkLink.start(c, startupHome.toFile());
         expectNoLink();
+        // An IPv6-only default can gain a stacked CLAT route with both files still empty.
+        // Keep a hard link to the old inode to observe the rename that wakes ikernel.
+        Network v6 = new Network();
+        LinkProperties clat = link("9","2001:db8::1","2001:db8::53");
+        clat.setUsePrivateDns(true);
+        cm.primary.onAvailable(v6);
+        cm.primary.onCapabilitiesChanged(v6,cell);
+        Path route = home.resolve("network-v4");
+        Path old = Files.createLink(home.resolve("offline"), route);
+        cm.primary.onLinkPropertiesChanged(v6,clat);
+        expectNoLink();
+        if (Files.isSameFile(old,route)) throw new AssertionError("no route wakeup for CLAT");
+        staging = Files.createDirectory(home.resolve("network-v4.tmp"));
+        blocker = Files.createFile(staging.resolve("blocker"));
+        cm.primary.onLinkPropertiesChanged(v6,clat);
+        expectNoLink();
+        Files.delete(blocker);
+        Files.delete(staging);
+        // A failed synchronous seed must not unregister either live callback.
+        home = Files.createDirectory(home.resolve("denied"));
+        cm.seedFails = true;
+        cm.links.put(a, p);
+        cm.caps.put(a, wifi);
+        NetworkLink.start(c, home.toFile());
+        expectNoLink();
+        select(cm, a);
+        expectLink(0x0727, "192.0.2.1", "192.0.2.53");
+        cm.vpn.onAvailable(sideVpn);
+        expect(0x0d65, 0x0727);
         System.out.println("transport replay: "+count+" file-backed cases ok");
     }
 }

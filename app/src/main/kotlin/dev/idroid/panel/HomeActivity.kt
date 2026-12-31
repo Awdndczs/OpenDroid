@@ -234,7 +234,7 @@ private sealed interface Route {
 }
 
 /** The kinds in the order the add page lists them. */
-private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.HOMEVIEW)
+private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
 @Composable
 private fun Home(refresh: Int, jump: Int = 0) {
@@ -723,7 +723,7 @@ private fun DownloadPage(
     // in, and the system opens as soon as there is a root to open.
     LaunchedEffect(ready) { if (ready) onOpen() }
     LaunchedEffect(downloaded, installing) {
-        if (downloaded && !installing && !Kernel.hasFirmware(context)) DownloadService.start(context)
+        if (downloaded && !installing && !Kernel.hasFirmware(context)) DownloadService.start(context, false)
     }
     // Nor does the download wait for a press when the connection is a Wi-Fi: on mobile data it
     // does, because a firmware is gigabytes and that is the user's to decide.
@@ -734,7 +734,7 @@ private fun DownloadPage(
         if (metered) return@LaunchedEffect
         if (Kernel.hasFirmware(context) || DownloadService.running() || DownloadService.installing()) return@LaunchedEffect
         if (FirmwareDownload.downloaded(context)) return@LaunchedEffect
-        DownloadService.start(context)
+        DownloadService.start(context, false)
         FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
         FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
     }
@@ -837,7 +837,7 @@ private fun DownloadPage(
                 // Downloaded but the unpacking failed: it is started again here, not silently.
                 !installing && downloaded && build.phase == FirmwareInstall.Phase.FAILED ->
                     Button(
-                        onClick = { DownloadService.start(context) },
+                        onClick = { DownloadService.start(context, true) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) { Text(context.getString(R.string.install_start)) }
@@ -850,7 +850,7 @@ private fun DownloadPage(
                 !installing && !downloaded ->
                     Button(
                         onClick = {
-                            DownloadService.start(context)
+                            DownloadService.start(context, true)
                             FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
                             build.phase = FirmwareInstall.Phase.IDLE
                             tick++
@@ -1251,6 +1251,7 @@ internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifi
         Device.MAC -> R.drawable.device_mac
         Device.WATCH -> R.drawable.device_watch
         Device.TV -> R.drawable.device_tv
+        Device.VISION -> R.drawable.device_vision
         else -> R.drawable.device_homeview
     }
     Image(

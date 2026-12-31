@@ -30,6 +30,8 @@ internal class GuestPane(internal val activity: Activity, val installId: String)
     var onRestart: (() -> Unit)? = null
 
     private val end = object : Kernel.EndListener {
+        override fun asksFirst(): Boolean = false
+
         override fun onEnd(restart: Boolean) {
             if (restart) {
                 up = null

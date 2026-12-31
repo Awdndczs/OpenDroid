@@ -8,4 +8,7 @@ __pycache__/
 app/assets-prebuilt/
 app/signing/
 .gradle/
+/.gradle/
+/.idea/
 local.properties
+.DS_Store
