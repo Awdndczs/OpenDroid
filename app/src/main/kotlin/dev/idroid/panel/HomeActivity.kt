@@ -189,8 +189,9 @@ class HomeActivity : ComponentActivity() {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
             MiuixTheme(controller = controller) {
-                Home(tick.intValue, jump.intValue)
-                glassDialog.value?.let { GlassDialogCard(it) { glassDialog.value = null } }
+                Home(tick.intValue, jump.intValue) {
+                    glassDialog.value?.let { model -> GlassDialogOverlay(model) { glassDialog.value = null } }
+                }
             }
         }
     }
@@ -253,7 +254,7 @@ private sealed interface Route {
 internal val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
 @Composable
-private fun Home(refresh: Int, jump: Int = 0) {
+private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     // Nothing installed yet: the app opens on the welcome, as the official one does.
@@ -410,6 +411,12 @@ private fun Home(refresh: Int, jump: Int = 0) {
                 CrashGuard.clear(context)
                 crash = null
             }
+        }
+
+        // The dialogs of the whole app: over everything, and in this window, so their glass has
+        // the page behind it to bend.
+        CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
+            overlay()
         }
     }
 }

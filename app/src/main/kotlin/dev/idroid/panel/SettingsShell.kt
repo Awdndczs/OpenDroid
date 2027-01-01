@@ -198,7 +198,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
             sheets.pick?.let { GlassMenu(it, sheets.anchor) { sheets.pick = null } }
             sheets.ask?.let { AskDialog(it) { sheets.ask = null } }
             sheets.info?.let { info ->
-                MessageDialog(info.title, info.body, onDismiss = { sheets.info = null })
+                MessageCard(info.title, info.body, onDismiss = { sheets.info = null })
             }
         }
     }
@@ -380,86 +380,19 @@ internal fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun AskDialog(ask: Ask, onDismiss: () -> Unit) {
     var text by remember(ask) { mutableStateOf(ask.initial) }
-    Dialog(onDismissRequest = onDismiss) {
-        DialogCard {
-            Text(
-                ask.title,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                style = MiuixTheme.textStyles.subtitle,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            TextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                label = ask.hint ?: "",
-            )
-            if (ask.hint != null) Text(
-                ask.hint,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.weight(1f))
-                TextButton(text = stringResource(android.R.string.cancel), onClick = onDismiss)
-                TextButton(
-                    text = stringResource(android.R.string.ok),
-                    onClick = {
-                        onDismiss()
-                        ask.onOk(text)
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MessageDialog(
-    title: String?,
-    body: String,
-    confirm: String? = null,
-    danger: Boolean = false,
-    onDismiss: () -> Unit,
-    onConfirm: (() -> Unit)? = null,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        DialogCard {
-            if (title != null) Text(
-                title,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                style = MiuixTheme.textStyles.subtitle,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            Text(
-                body,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = if (title == null) 16.dp else 0.dp),
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    text = if (onConfirm != null) stringResource(android.R.string.cancel) else stringResource(android.R.string.ok),
-                    onClick = onDismiss,
-                )
-                if (onConfirm != null) TextButton(
-                    text = confirm ?: stringResource(android.R.string.ok),
-                    onClick = {
-                        onDismiss()
-                        onConfirm()
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
-        }
+    DialogSurface(onDismiss = onDismiss) {
+        AlertTitle(ask.title)
+        TextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            label = ask.hint ?: "",
+        )
+        AlertButtons(
+            listOf(
+                GlassDialogButton(appContext.getString(android.R.string.cancel), 0, Runnable { }),
+                GlassDialogButton(appContext.getString(android.R.string.ok), 1, Runnable { ask.onOk(text) }),
+            ),
+        ) { onDismiss() }
     }
 }

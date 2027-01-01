@@ -1059,36 +1059,22 @@ private fun EditableDialog(
     onConfirm: (String) -> Unit,
 ) {
     var body by remember { mutableStateOf(text) }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .glassCard(RoundedCornerShape(22.dp))
-                .padding(16.dp),
-        ) {
-            Text(title, style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(6.dp))
-            Text(hint, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
-            Spacer(Modifier.height(10.dp))
-            TextField(
-                value = body,
-                onValueChange = { body = it },
-                modifier = Modifier.fillMaxWidth().height(220.dp),
-                label = hint,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
-                    text = confirm,
-                    onClick = {
-                        onDismiss()
-                        onConfirm(body)
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
-        }
+    WindowAlert(onDismiss = onDismiss) {
+        AlertTitle(title)
+        Text(hint, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        Spacer(Modifier.height(10.dp))
+        TextField(
+            value = body,
+            onValueChange = { body = it },
+            modifier = Modifier.fillMaxWidth().height(220.dp),
+            label = hint,
+        )
+        AlertButtons(
+            listOf(
+                GlassDialogButton(appContext.getString(android.R.string.cancel), 0, Runnable { }),
+                GlassDialogButton(confirm, 1, Runnable { onConfirm(body) }),
+            ),
+        ) { onDismiss() }
     }
 }
 
@@ -1568,50 +1554,27 @@ private fun DiagDialog(context: Context, previous: String?, onDismiss: () -> Uni
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        DialogCard {
-            Text(
-                s(if (showingOld) R.string.boot_previous else R.string.diag_title),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                style = MiuixTheme.textStyles.subtitle,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            Text(
-                if (showingOld) old ?: "" else report,
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .heightIn(max = 340.dp)
-                    .verticalScroll(rememberScrollState()),
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    text = s(if (showingOld) android.R.string.cancel else android.R.string.ok),
-                    onClick = { if (showingOld) showingOld = false else onDismiss() },
-                )
-                if (showingOld) {
-                    TextButton(
-                        text = s(R.string.exit_clear),
-                        onClick = {
-                            BootDiagnostics.clearPrevious(context, old)
-                            old = null
-                            showingOld = false
-                        },
-                        colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error),
-                    )
-                } else if (old != null) {
-                    TextButton(
-                        text = s(R.string.boot_previous),
-                        onClick = { showingOld = true },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
-                }
-            }
+    val buttons = if (showingOld) {
+        listOf(
+            GlassDialogButton(
+                s(R.string.exit_clear), 2,
+                Runnable {
+                    BootDiagnostics.clearPrevious(context, old)
+                    old = null
+                    showingOld = false
+                },
+            ),
+            GlassDialogButton(s(android.R.string.cancel), 0, Runnable { showingOld = false }),
+        )
+    } else {
+        buildList {
+            if (old != null) add(GlassDialogButton(s(R.string.boot_previous), 0, Runnable { showingOld = true }))
+            add(GlassDialogButton(s(android.R.string.ok), 1, Runnable { }))
         }
+    }
+    WindowAlert(onDismiss = onDismiss) {
+        AlertTitle(s(if (showingOld) R.string.boot_previous else R.string.diag_title))
+        AlertBody(if (showingOld) old ?: "" else report)
+        AlertButtons(buttons) { onDismiss() }
     }
 }

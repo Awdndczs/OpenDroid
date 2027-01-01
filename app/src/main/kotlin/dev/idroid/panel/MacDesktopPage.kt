@@ -351,31 +351,24 @@ internal fun MacPage(context: Context, sheets: Sheets, changed: () -> Unit) {
     }
 
     restart?.let { (runningSpec, desiredSpec) ->
-        Dialog(onDismissRequest = { restart = null }) {
-            DialogCard {
-                Text(
-                    s(R.string.mac_desktop_restart_title, desiredSpec),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                    style = MiuixTheme.textStyles.subtitle,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    if (runningSpec.isEmpty()) s(R.string.mac_desktop_restart_body_unknown, desiredSpec)
-                    else s(R.string.mac_desktop_restart_body, runningSpec),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    style = MiuixTheme.textStyles.body2,
-                    color = secondary,
-                )
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
-                    Spacer(Modifier.weight(1f))
-                    TextButton(text = s(R.string.mac_desktop_open_without_restart), onClick = {
-                        restart = null
-                        openMainScreen(app)
-                    })
-                    TextButton(
-                        text = s(R.string.mac_desktop_restart_now),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
+        WindowAlert(onDismiss = { restart = null }) {
+            AlertTitle(s(R.string.mac_desktop_restart_title, desiredSpec))
+            AlertBody(
+                if (runningSpec.isEmpty()) s(R.string.mac_desktop_restart_body_unknown, desiredSpec)
+                else s(R.string.mac_desktop_restart_body, runningSpec),
+            )
+            AlertButtons(
+                listOf(
+                    GlassDialogButton(
+                        s(R.string.mac_desktop_open_without_restart), 0,
+                        Runnable {
+                            restart = null
+                            openMainScreen(app)
+                        },
+                    ),
+                    GlassDialogButton(
+                        s(R.string.mac_desktop_restart_now), 1,
+                        Runnable {
                             restart = null
                             starting = true
                             scope.launch {
@@ -384,9 +377,9 @@ internal fun MacPage(context: Context, sheets: Sheets, changed: () -> Unit) {
                                 reopenMainScreen(app)
                             }
                         },
-                    )
-                }
-            }
+                    ),
+                ),
+            ) { restart = null }
         }
     }
 }

@@ -176,6 +176,10 @@ object Dialogs {
         Dialog(context, R.style.Idroid_Dialog_Transparent) {
         // The activity's own context: the dialog's has the dialog theme's colours.
         private val from = context
+        private val spec = b
+        /** Set once a Compose screen took the dialog: its card is then the one on screen. */
+        private var glass: GlassDialogModel? = null
+        private var dangerWhich = 0
         private val palette = palette(context)
         private val sheet = b.sheet
         private val titleView = if (sheet) text(b.title, 24f, 31f, 700) else text(b.title, 18f, 25f, 700)
@@ -258,6 +262,66 @@ object Dialogs {
             }
         }
 
+        /**
+         * On a Compose screen (the home, the settings, a download) the same alert is drawn there,
+         * inside the page, so its card is the soft glass one; over a running system, or in the
+         * setup wizard, there is no page to draw in and the window is used.
+         */
+        override fun show() {
+            if (spec.view == null) {
+                val model = glassModel()
+                if (GlassDialogs.present(model)) {
+                    glass = model
+                    model.close = Runnable {
+                        glass = null
+                        if (isShowing) dismissWindow()
+                    }
+                    return
+                }
+            }
+            super.show()
+        }
+
+        private fun dismissWindow() {
+            @Suppress("DEPRECATION")
+            super.dismiss()
+        }
+
+        override fun dismiss() {
+            val model = glass
+            if (model != null) {
+                glass = null
+                model.dismiss()
+                if (isShowing) dismissWindow()
+                return
+            }
+            super.dismiss()
+        }
+
+        /** The alert as the Compose side draws it: the same words, rows and buttons. */
+        private fun glassModel(): GlassDialogModel = GlassDialogModel().apply {
+            title = spec.title?.toString()
+            message = spec.message?.toString()
+            cancelable = spec.cancelable
+            onCancel = Runnable { spec.onCancel?.onCancel(this@Modal) }
+            spec.items?.forEachIndexed { index, item ->
+                rows.add(GlassRow(item.label.toString(), item.detail?.toString(), spec.chosen == index))
+            }
+            onItem = ItemPress { index -> spec.onItem?.onClick(this@Modal, index) }
+            spec.negative?.let {
+                buttons.add(GlassDialogButton(it.label.toString(), if (dangerWhich == DialogInterface.BUTTON_NEGATIVE) 2 else 0,
+                    Runnable { it.onClick?.onClick(this@Modal, DialogInterface.BUTTON_NEGATIVE) }))
+            }
+            spec.neutral?.let {
+                buttons.add(GlassDialogButton(it.label.toString(), if (dangerWhich == DialogInterface.BUTTON_NEUTRAL) 2 else 0,
+                    Runnable { it.onClick?.onClick(this@Modal, DialogInterface.BUTTON_NEUTRAL) }))
+            }
+            spec.positive?.let {
+                buttons.add(GlassDialogButton(it.label.toString(), if (dangerWhich == DialogInterface.BUTTON_POSITIVE) 2 else 1,
+                    Runnable { it.onClick?.onClick(this@Modal, DialogInterface.BUTTON_POSITIVE) }))
+            }
+        }
+
         fun getButton(which: Int) = when (which) {
             DialogInterface.BUTTON_POSITIVE -> positive
             DialogInterface.BUTTON_NEGATIVE -> negative
@@ -265,11 +329,18 @@ object Dialogs {
             else -> null
         }
 
-        override fun setTitle(title: CharSequence?) = titleView.say(title)
+        override fun setTitle(title: CharSequence?) {
+            glass?.title = title?.toString()
+            titleView.say(title)
+        }
 
-        fun setMessage(message: CharSequence?) = messageView.say(message)
+        fun setMessage(message: CharSequence?) {
+            glass?.message = message?.toString()
+            messageView.say(message)
+        }
 
         internal fun danger(which: Int) {
+            dangerWhich = which
             val button = getButton(which) ?: return
             if (button === positive && !menu) paint(button, Palette.DangerAction, Color.White)
             else paint(button, palette.fill, palette.danger)
