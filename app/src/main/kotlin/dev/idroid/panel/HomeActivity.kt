@@ -467,7 +467,6 @@ private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance
     val installed = remember(refresh) {
         Instances.list(context).filter { Instances.installed(it, context) }
     }
-    val current = remember(refresh) { Instances.active(context)?.id }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
@@ -514,7 +513,6 @@ private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance
                     DeviceCard(
                         install = install,
                         dark = dark,
-                        isCurrent = install.id == current,
                         onClick = { onOpen(install) },
                         onLongClick = { onSettings(install) },
                     )
@@ -526,7 +524,7 @@ private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceCard(install: Instances.Instance, dark: Boolean, isCurrent: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DeviceCard(install: Instances.Instance, dark: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val kind = Instances.kind(install)
     val shape = RoundedCornerShape(26.dp)
     Column(
@@ -558,14 +556,6 @@ private fun DeviceCard(install: Instances.Instance, dark: Boolean, isCurrent: Bo
             color = MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,
         )
-        if (isCurrent) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                string(R.string.home_current),
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.primary,
-            )
-        }
     }
 }
 
