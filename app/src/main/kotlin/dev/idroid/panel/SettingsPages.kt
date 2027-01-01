@@ -205,13 +205,20 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
                     changed()
                 }
             }
-            ToggleRow(
-                s(R.string.phone_immersive),
-                summary = s(R.string.phone_immersive_detail),
-                checked = displayPrefs.getBoolean(PhoneDisplay.IMMERSIVE, false),
-            ) { on ->
-                displayPrefs.edit().putBoolean(PhoneDisplay.IMMERSIVE, on).apply()
-                changed()
+            // Only where it has room to work: a panel longer than 21:9, which it fills up to
+            // 22.5:9. A 19.5:9 phone already fills, and the iPhone 14 preset keeps 844 pt, so on
+            // those the switch would do nothing and is not offered (as upstream's page does).
+            if (displayPrefs.getInt(PhoneDisplay.WIDTH, PhoneDisplay.DEFAULT_WIDTH) != PhoneDisplay.IPHONE_14
+                && Device.offersImmersive(context)
+            ) {
+                ToggleRow(
+                    s(R.string.phone_immersive),
+                    summary = s(R.string.phone_immersive_detail),
+                    checked = displayPrefs.getBoolean(PhoneDisplay.IMMERSIVE, false),
+                ) { on ->
+                    displayPrefs.edit().putBoolean(PhoneDisplay.IMMERSIVE, on).apply()
+                    changed()
+                }
             }
             Note(s(R.string.display_next_boot))
         }
