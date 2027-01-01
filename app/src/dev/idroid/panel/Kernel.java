@@ -198,8 +198,10 @@ final class Kernel {
         visionPrepFailed = false;
         ExitReport.finish();
         File networkHome = booted.home(c);
+        // The DNS bridge is on for iOS unless the guest's home says otherwise: a resolver that
+        // answers AAAA leaves the App Store thinking there is no internet (see NetworkLink).
         NetworkLink.start(c, networkHome, booted.ios()
-                && new File(networkHome, "network-dns-bridge-only").isFile());
+                && !new File(networkHome, NetworkLink.DNS_BRIDGE_OFF).isFile());
         AndroidFolder.start(c, Device.current(c));
         if (runsWithoutHandle(c)) {
             Device current = Device.current(c);

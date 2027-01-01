@@ -39,6 +39,8 @@ import java.util.List;
  * Linux's routing tables. Keeps one subscription across panel reconnections and activity recreation.
  */
 final class NetworkLink extends ConnectivityManager.NetworkCallback {
+    /** Kept in the guest's home: its presence turns the DNS bridge off (it is on by default). */
+    static final String DNS_BRIDGE_OFF = "network-dns-bridge-off";
     // Bit 7 of network-v4, below the interface index. See kernel/network_route.h.
     private static final int DNS_BRIDGE_ONLY = 0x80;
     private static NetworkLink current;
@@ -51,6 +53,7 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
     private Network defaultNetwork;
     private LinkProperties defaultProperties;
     private final LinkedHashSet<Network> vpnNetworks = new LinkedHashSet<>();
+    private String lastReport;  // the last route summary logged
     private final HashMap<Network, LinkProperties> vpnProperties = new HashMap<>();
     private final HashMap<Network, NetworkCapabilities> capabilities = new HashMap<>();
 
@@ -356,9 +359,17 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
         }
     }
 
-    // A direct resolver can return global AAAA records on an IPv4-only LAN. Some
-    // clients wait for a callback even when connect fails synchronously. With the
-    // workaround enabled, advertise the guest's IPv4 bridge on that LAN only.
+    // A direct resolver hands back global AAAA records the guest can never use: iDroid's
+    // guest has the IPv4 path NetworkLink publishes and no IPv6 of its own, so a client that
+    // tries the AAAA first gets ENETUNREACH, and one that waits for its connect callback
+    // (the App Store does) then says there is no internet at all while Safari still browses.
+    // The bridge answers A queries instead, so no client is handed an unreachable address.
+    //
+    // Upstream only took this on a network Android itself reports as IPv4-only. A dual-stack
+    // Wi-Fi reaches the guest exactly the same way — over IPv4 — so the host's own IPv6 is
+    // no reason to leave the guest the broken answer. What matters is that the guest's path
+    // is IPv4 (one source address, not the stacked 464XLAT stub) and that there is a v4
+    // resolver to ask.
     private boolean useDnsBridge(LinkSnapshot link, boolean hasDefault) {
         if (!bridgeOnIpv4 || !hasDefault || defaultNetwork == null || !vpnNetworks.isEmpty())
             return false;
@@ -370,24 +381,18 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
         boolean ipv4 = false;
         for (LinkAddress address : lp.getLinkAddresses()) {
             InetAddress ip = address.getAddress();
+            if (!(ip instanceof Inet4Address)) continue;  // the host's own IPv6, not the guest's path
             if (ip.isAnyLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress()
                     || ip.isMulticastAddress()) continue;
-            if (!(ip instanceof Inet4Address)) return false;
             byte[] b = ip.getAddress();
             // Leave stacked 464XLAT links (192.0.0.0/29) alone.
             if ((b[0] & 255) == 192 && b[1] == 0 && b[2] == 0 && (b[3] & 248) == 0) return false;
             ipv4 = true;
         }
         if (!ipv4) return false;
-        for (RouteInfo route : lp.getRoutes()) {
-            if (!isUsableRoute(route)) continue;
-            InetAddress dst = route.getDestination().getAddress();
-            if (!(dst instanceof Inet4Address) && !dst.isLinkLocalAddress()
-                    && !dst.isLoopbackAddress() && !dst.isMulticastAddress()) return false;
-        }
         for (InetAddress server : lp.getDnsServers())
-            if (!(server instanceof Inet4Address)) return false;
-        return true;
+            if (server instanceof Inet4Address) return true;  // v6 resolvers are not the guest's to reach
+        return false;
     }
 
     // 16-byte IPv4 records: address, mask, gateway, flags (bit 0: default), all network order.
@@ -405,7 +410,19 @@ final class NetworkLink extends ConnectivityManager.NetworkCallback {
                     LinkProperties properties = snapshot.properties;
                     boolean hasDefault = hasFullV4Default(properties);
                     int routeFlags = snapshot.flags | (hasDefault ? 1 : 0);
-                    if (useDnsBridge(snapshot, hasDefault)) routeFlags |= DNS_BRIDGE_ONLY;
+                    boolean bridge = useDnsBridge(snapshot, hasDefault);
+                    if (bridge) routeFlags |= DNS_BRIDGE_ONLY;
+                    // One line per change, so a report says whether the guest saw IPv4 only.
+                    int v4 = 0;
+                    for (LinkAddress a : properties.getLinkAddresses())
+                        if (a.getAddress() instanceof Inet4Address) v4++;
+                    String how = "v4 addresses " + v4 + ", default " + hasDefault
+                            + ", dns bridge " + bridge
+                            + (bridgeOnIpv4 ? "" : " (turned off)");
+                    if (!how.equals(lastReport)) {
+                        lastReport = how;
+                        Log.i("iDroid", "network: " + how);
+                    }
                     byte[] gateway = hasDefault ? selectDefaultGateway(properties.getRoutes()) : new byte[4];
                     for (LinkAddress a : properties.getLinkAddresses()) {
                         if (!(a.getAddress() instanceof Inet4Address)) continue;

@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="net_dns_bridge">DNS 桥模式（只回 IPv4）</string>
+    <string name="net_dns_bridge_detail">App Store 提示“无互联网连接”时保持开启：改成只回 A 记录，iOS 就不会先去试根本连不通的 IPv6。下次启动 iPhone 生效。</string>
+</resources>

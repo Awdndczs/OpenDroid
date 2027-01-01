@@ -958,6 +958,16 @@ internal fun SupportPage(context: Context, sheets: Sheets) {
     Group(s(R.string.settings_developer_diagnostics)) {
         if (current.ios()) {
             SettingRow(s(R.string.net_check), summary = s(R.string.net_check_detail)) { NetworkCheck.show(activity, current) }
+            // Off upstream by a marker file only adb could write; here it is on unless turned off.
+            val bridgeOff = java.io.File(current.home(context), NetworkLink.DNS_BRIDGE_OFF)
+            var bridge by remember { mutableStateOf(!bridgeOff.exists()) }
+            ToggleRow(s(R.string.net_dns_bridge), summary = s(R.string.net_dns_bridge_detail), checked = bridge) { on ->
+                bridge = on
+                if (on) bridgeOff.delete() else runCatching {
+                    bridgeOff.parentFile?.mkdirs()
+                    bridgeOff.createNewFile()
+                }
+            }
             val key = IconCache.REBUILD + current.model
             ToggleRow(s(R.string.rebuild_icons), summary = s(R.string.rebuild_icons_detail), checked = p.getBoolean(key, false)) { on ->
                 p.edit().putBoolean(key, on).apply()

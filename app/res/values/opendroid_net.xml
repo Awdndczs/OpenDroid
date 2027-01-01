@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="net_dns_bridge">DNS bridge (IPv4 answers only)</string>
+    <string name="net_dns_bridge_detail">Keep it on if the App Store says there is no internet: the guest is handed A records instead of AAAA ones it could never connect to. Applies from the next iPhone start.</string>
+</resources>
