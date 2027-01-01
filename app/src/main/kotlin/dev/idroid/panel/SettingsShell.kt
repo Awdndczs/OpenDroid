@@ -45,6 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -95,6 +98,8 @@ class Info(val title: String?, val body: String)
 /** The dialogs a page can ask for; the shell draws whichever is set. */
 class Sheets {
     var pick by mutableStateOf<Pick?>(null)
+    /** Where the row that asks for a menu is, in the window: the menu hangs off it. */
+    var anchor by mutableStateOf<Rect?>(null)
     var ask by mutableStateOf<Ask?>(null)
     var info by mutableStateOf<Info?>(null)
 
@@ -190,7 +195,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            sheets.pick?.let { PickDialog(it) { sheets.pick = null } }
+            sheets.pick?.let { GlassMenu(it, sheets.anchor) { sheets.pick = null } }
             sheets.ask?.let { AskDialog(it) { sheets.ask = null } }
             sheets.info?.let { info ->
                 MessageDialog(info.title, info.body, onDismiss = { sheets.info = null })
@@ -278,6 +283,7 @@ internal fun SettingRow(
     onClick: () -> Unit,
 ) {
     val sheets = LocalSheets.current
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { sheets.anchor = it.boundsInWindow() }) {
     BasicComponent(
         title = title,
         summary = summary,
@@ -309,6 +315,7 @@ internal fun SettingRow(
         },
         onClick = if (enabled) onClick else null,
     )
+    }
 }
 
 @Composable
@@ -368,44 +375,6 @@ internal fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
             .padding(vertical = 8.dp),
         content = content,
     )
-}
-
-@Composable
-private fun PickDialog(pick: Pick, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        DialogCard {
-            Text(
-                pick.title,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                style = MiuixTheme.textStyles.subtitle,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-            pick.options.forEachIndexed { index, option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onDismiss()
-                            pick.onPick(index)
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        option,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    if (index == pick.selected) Text(
-                        "✓",
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

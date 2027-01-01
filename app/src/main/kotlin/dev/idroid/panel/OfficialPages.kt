@@ -168,7 +168,9 @@ internal fun DownloadScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$percent%", style = MiuixTheme.textStyles.title1, color = ink)
-                        Text(
+                        // What is left of the firmware while it comes down; its size says nothing
+                        // once the volumes are being laid down.
+                        if (!wait.installing) Text(
                             Setup.bytes(wait.done) + " / " + Setup.bytes(wait.whole),
                             style = MiuixTheme.textStyles.footnote1, color = second,
                         )
