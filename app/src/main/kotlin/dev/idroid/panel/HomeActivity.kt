@@ -421,7 +421,7 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
 
 /** A wallpaper, so the glass has something to bend: a soft gradient with two glows. */
 @Composable
-private fun Wallpaper(dark: Boolean) {
+internal fun Wallpaper(dark: Boolean) {
     val base = if (dark) Color(0xFF111114) else Color(0xFFF2F3F7)
     val a = if (dark) Color(0xFF1B2340) else Color(0xFFD8E4FF)
     val b = if (dark) Color(0xFF2A1B33) else Color(0xFFFFE3D6)

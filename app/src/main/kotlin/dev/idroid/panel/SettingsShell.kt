@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -145,7 +146,11 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                 label = "settingsPage",
             ) { pages ->
                 val shown = pages.last()
-                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                // Each page carries the paper itself. A page that comes in from the right used to
+                // be see-through, so the rows of the page it covered were still read under it.
+                Box(Modifier.fillMaxSize()) {
+                    Wallpaper(MiuixTheme.colorScheme.background.luminance() < 0.5f)
+                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     if (shown == SettingPage.Main) {
                         Text(
                             stringResource(R.string.settings_title),
@@ -181,6 +186,7 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                                 SettingPage.Advanced -> AdvancedPage(context, sheets, changed)
                             }
                         }
+                    }
                     }
                 }
             }
