@@ -89,7 +89,14 @@ internal fun s(id: Int, vararg args: Any): String = try {
     ""
 }
 
-class Pick(val title: String, val options: List<String>, val selected: Int, val onPick: (Int) -> Unit)
+/** Rows of a menu; [danger] is the row drawn red, or -1 for none. */
+class Pick(
+    val title: String,
+    val options: List<String>,
+    val selected: Int,
+    val onPick: (Int) -> Unit,
+    val danger: Int = -1,
+)
 
 class Ask(val title: String, val initial: String, val hint: String?, val onOk: (String) -> Unit)
 
@@ -135,7 +142,14 @@ internal val LocalSheets = staticCompositionLocalOf { Sheets() }
 // ---- the shell ----
 
 @Composable
-internal fun SettingsScreen(modifier: Modifier = Modifier, sheets: Sheets = remember { Sheets() }) {
+internal fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    sheets: Sheets = remember { Sheets() },
+    // One install's own settings: the same pages under its name, reached from its card rather
+    // than from the bar, and left by the arrow rather than by a bar of its own.
+    title: String? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var stack by remember { mutableStateOf(listOf(SettingPage.Main)) }
     var version by remember { mutableIntStateOf(0) }
@@ -169,7 +183,9 @@ internal fun SettingsScreen(modifier: Modifier = Modifier, sheets: Sheets = reme
                 Box(Modifier.fillMaxSize()) {
                     Wallpaper(MiuixTheme.colorScheme.background.luminance() < 0.5f)
                     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    if (shown == SettingPage.Main) {
+                    if (shown == SettingPage.Main && title != null) {
+                        PageTitle(title) { onBack?.invoke(); stack = listOf(SettingPage.Main) }
+                    } else if (shown == SettingPage.Main) {
                         Text(
                             stringResource(R.string.settings_title),
                             modifier = Modifier.padding(start = 24.dp, top = 18.dp, end = 24.dp, bottom = 6.dp),

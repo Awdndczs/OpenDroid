@@ -6,6 +6,7 @@ package dev.idroid.panel
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clipToBounds
@@ -109,6 +110,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import java.util.concurrent.Callable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -278,6 +283,9 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
 
     var crash by remember { mutableStateOf(CrashGuard.last(context)) }
 
+    // One install's own settings: the settings' pages without the bar, under that device's name.
+    var deviceSettings by remember { mutableStateOf<Instances.Instance?>(null) }
+
     // Installs made, opened or removed while the home stayed on screen: the list and the
     // settings are built again by these.
     var listTick by remember { mutableIntStateOf(0) }
@@ -297,6 +305,8 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
     val effects = remember(barStyle) { barGlassEffects(barStyle) }
     val cardStyle = rememberCardGlassStyle(dark)
     val cardEffects = rememberCardGlassEffects(cardStyle)
+
+    BackHandler(enabled = deviceSettings != null) { deviceSettings = null }
 
     BackHandler(enabled = route != Route.Devices) {
         route = when (val r = route) {
@@ -331,6 +341,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                                 pos = (pos - delta / widthPx).coerceIn(0f, 1f)
                             },
                             orientation = Orientation.Horizontal,
+                            enabled = deviceSettings == null,
                             onDragStarted = { anchor = pos },
                             onDragStopped = { velocity ->
                                 // A page turns only when the finger went 40% of the screen and was
@@ -348,13 +359,15 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                         DevicesPage(
                             refresh = refresh + listTick,
                             dark = dark,
+                            sheets = sheets,
                             onOpen = { install -> openInstall(context, install) },
                             onSettings = { install ->
-                                // Its settings are the ones on the next page, for that install.
+                                // Its settings are that install's: the page opens on them.
                                 Instances.activate(context.applicationContext, install.id)
                                 settingsTick++
-                                settle(1f)
+                                deviceSettings = install
                             },
+                            onDelete = { install -> confirmDeleteInstall(context, install) { listTick++ } },
                         )
                     }
                     Box(Modifier.fillMaxSize().offset { IntOffset(((1f - pos) * widthPx).roundToInt(), 0) }) {
@@ -395,9 +408,25 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
             }
         }
 
+        if (deviceSettings != null) {
+            // The devices under an install's settings are not to be touched: only that page is.
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
         }
 
-        if (route == Route.Devices) {
+        deviceSettings?.let { scoped ->
+            key(scoped.id) {
+                SettingsScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    sheets = sheets,
+                    title = s(R.string.home_settings_title, installName(scoped)),
+                    onBack = { deviceSettings = null },
+                )
+            }
+        }
+
+        }
+
+        if (route == Route.Devices && deviceSettings == null) {
             BottomBar(
                 progress = pos,
                 dark = dark,
@@ -461,7 +490,14 @@ internal fun Wallpaper(dark: Boolean) {
 }
 
 @Composable
-private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance) -> Unit, onSettings: (Instances.Instance) -> Unit) {
+private fun DevicesPage(
+    refresh: Int,
+    dark: Boolean,
+    sheets: Sheets,
+    onOpen: (Instances.Instance) -> Unit,
+    onSettings: (Instances.Instance) -> Unit,
+    onDelete: (Instances.Instance) -> Unit,
+) {
     val context = LocalContext.current
     // Installed: one card per install, so two iPhones (18.6.1 and 27.2.1) both have one.
     val installed = remember(refresh) {
@@ -510,12 +546,36 @@ private fun DevicesPage(refresh: Int, dark: Boolean, onOpen: (Instances.Instance
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(installed) { install ->
-                    DeviceCard(
-                        install = install,
-                        dark = dark,
-                        onClick = { onOpen(install) },
-                        onLongClick = { onSettings(install) },
-                    )
+                    // The card's own rect, so its menu hangs off that card and not off the last row
+                    // a settings page touched.
+                    var rect by remember { mutableStateOf<Rect?>(null) }
+                    Box(Modifier.onGloballyPositioned { rect = it.boundsInWindow() }) {
+                        DeviceCard(
+                            install = install,
+                            dark = dark,
+                            onClick = { onOpen(install) },
+                            onLongClick = {
+                                sheets.anchor = rect
+                                sheets.pick = Pick(
+                                    title = "",
+                                    options = listOf(
+                                        s(R.string.home_open),
+                                        s(R.string.settings_title),
+                                        s(R.string.settings_delete_system_delete),
+                                    ),
+                                    selected = -1,
+                                    onPick = { which ->
+                                        when (which) {
+                                            0 -> onOpen(install)
+                                            1 -> onSettings(install)
+                                            else -> onDelete(install)
+                                        }
+                                    },
+                                    danger = 2,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1195,3 +1255,53 @@ internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifi
 /** The activity's strings; the layout is the same in each language. */
 @Composable
 internal fun string(id: Int): String = LocalContext.current.getString(id)
+
+/**
+ * The card menu's Delete: the same answer the settings give, in the same glass card. A system that
+ * is the one the app has open is closed with it, and the app goes where a device without firmware
+ * goes; any other one is simply taken off the home.
+ */
+private fun confirmDeleteInstall(context: Context, install: Instances.Instance, done: () -> Unit) {
+    val kind = Instances.kind(install)
+    val label = installLabel(install)
+    val app = context.applicationContext
+    val active = install.id == Instances.active(app)?.id
+    val card = Dialogs.builder(context)
+        .setTitle(s(R.string.settings_delete_system_confirm, kind.system, label))
+        .setMessage(
+            s(R.string.settings_delete_system_confirm_detail, label) +
+                if (active) "\n\n" + s(R.string.settings_delete_system_running, label) else "",
+        )
+        .setPositiveButton(s(R.string.settings_delete_system_delete)) { _, _ ->
+            if (DownloadService.running()) {
+                android.widget.Toast.makeText(context, s(R.string.settings_device_busy), android.widget.Toast.LENGTH_SHORT).show()
+            } else if (Installer.busy()) {
+                android.widget.Toast.makeText(context, Installer.busyMessage(), android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                Thread {
+                    try {
+                        Installer.between(Callable { Kernel.deleteSystem(app, install) })
+                    } catch (e: Exception) {
+                        // the task reports it
+                    }
+                    (context as? android.app.Activity)?.runOnUiThread {
+                        if (active) {
+                            val open = if (Instances.installed(install, context)) {
+                                Intent(context, MainActivity::class.java)
+                            } else {
+                                Intent(context, SetupActivity::class.java).putExtra(SetupActivity.FIRMWARE_STEP, true)
+                            }
+                            context.startActivity(
+                                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                            )
+                        } else {
+                            done()
+                        }
+                    }
+                }.start()
+            }
+        }
+        .setNegativeButton(s(R.string.home_cancel), null)
+        .create()
+    Dialogs.danger(card).show()
+}

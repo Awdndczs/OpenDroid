@@ -482,4 +482,9 @@
     <string name="home_retry">Try again</string>
     <string name="home_off">The system is off</string>
     <string name="home_setup_needed">Setup is not finished for this one</string>
+
+    <!-- The menu a device's card gives on a long press. -->
+    <string name="home_open">Open</string>
+    <string name="home_cancel">Cancel</string>
+    <string name="home_settings_title">%1$s Settings</string>
 </resources>

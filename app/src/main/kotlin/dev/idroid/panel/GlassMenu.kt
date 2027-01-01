@@ -129,7 +129,8 @@ internal fun GlassMenu(pick: Pick, anchor: Rect?, onDismiss: () -> Unit) {
                         option,
                         modifier = Modifier.weight(1f),
                         style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = if (index == pick.danger) MiuixTheme.colorScheme.error
+                        else MiuixTheme.colorScheme.onSurface,
                     )
                     if (index == pick.selected) Text(
                         "✓",
