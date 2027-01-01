@@ -119,7 +119,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.shape.ContinuousCapsule
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import dev.idroid.panel.ui.IconTile
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.roundToInt
@@ -239,21 +239,29 @@ class HomeActivity : ComponentActivity() {
 
 private sealed interface Route {
     data object Devices : Route
+    /** The official welcome, the first time the app is opened and there is no device yet. */
+    data object Welcome : Route
     data object PickKind : Route
-    data class PickModel(val kind: Device) : Route
-    data class PickVersion(val kind: Device, val model: String) : Route
+    /** [welcome]: its back leads to the welcome, which is where this kind was chosen. */
+    data class PickModel(val kind: Device, val welcome: Boolean = false) : Route
+    data class PickVersion(val kind: Device, val model: String, val welcome: Boolean = false) : Route
     /** A device picked: its firmware comes down here, before the system is opened. */
     data class Download(val install: Instances.Instance) : Route
 }
 
 /** The kinds in the order the add page lists them. */
-private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
+internal val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
 @Composable
 private fun Home(refresh: Int, jump: Int = 0) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    var route by remember { mutableStateOf<Route>(Route.Devices) }
+    // Nothing installed yet: the app opens on the welcome, as the official one does.
+    var route by remember {
+        mutableStateOf<Route>(
+            if (Instances.list(context.applicationContext).isEmpty()) Route.Welcome else Route.Devices,
+        )
+    }
     val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
 
     // 0 is the devices and 1 the settings. Everything the drag touches writes this one number:
@@ -291,8 +299,8 @@ private fun Home(refresh: Int, jump: Int = 0) {
 
     BackHandler(enabled = route != Route.Devices) {
         route = when (val r = route) {
-            is Route.PickVersion -> Route.PickModel(r.kind)
-            is Route.PickModel -> Route.PickKind
+            is Route.PickVersion -> Route.PickModel(r.kind, r.welcome)
+            is Route.PickModel -> if (r.welcome) Route.Welcome else Route.PickKind
             is Route.PickKind -> Route.Devices
             is Route.Download -> Route.Devices
             else -> Route.Devices
@@ -345,14 +353,17 @@ private fun Home(refresh: Int, jump: Int = 0) {
                         key(settingsTick) { SettingsScreen() }
                     }
                 }
+                Route.Welcome -> WelcomePage(dark) { kind -> route = Route.PickModel(kind, welcome = true) }
                 Route.PickKind -> PickKindPage(dark, onBack = { route = Route.Devices }) {
                     route = Route.PickModel(it)
                 }
-                is Route.PickModel -> PickModelPage(r.kind, dark, onBack = { route = Route.PickKind }) {
-                    route = Route.PickVersion(r.kind, it)
+                is Route.PickModel -> PickModelPage(r.kind, dark, onBack = {
+                    route = if (r.welcome) Route.Welcome else Route.PickKind
+                }) {
+                    route = Route.PickVersion(r.kind, it, r.welcome)
                 }
                 is Route.PickVersion -> PickVersionPage(r.kind, r.model, dark, onBack = {
-                    route = Route.PickModel(r.kind)
+                    route = Route.PickModel(r.kind, r.welcome)
                 }) { made ->
                     // Picked: the firmware has to come down before there is a system to open, and
                     // that wait is a page of the home, not another task's guide.
@@ -592,7 +603,8 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
                         .padding(16.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                        DeviceIcon(kind, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
+                        // The official app's own sign for the device, white on its tile.
+                        IconTile(kind.tile(), 46.dp)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(kind.kind, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
@@ -682,7 +694,7 @@ private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: 
  * What the wait is like at one moment, read off the drawing thread and handed over whole: a tick
  * changes one value the page compares, and nothing on disk is asked while it draws.
  */
-private data class Wait(
+internal data class Wait(
     val ready: Boolean = false,
     val running: Boolean = false,
     val installing: Boolean = false,
@@ -823,117 +835,22 @@ private fun DownloadPage(
         FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        PageHeader(installName(install), onBack)
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-            val shape = remember { RoundedCornerShape(22.dp) }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .glassCard(shape)
-                    .border(1.dp, Color.White.copy(alpha = if (dark) 0.06f else 0.7f), shape)
-                    .padding(18.dp),
-            ) {
-                WaitCard(wait, install)
-            }
-            Spacer(Modifier.height(16.dp))
-            WaitActions(
-                wait,
-                onStart = {
-                    DownloadService.start(context, true)
-                    FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
-                    FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
-                },
-                onPause = { DownloadService.pause(context) },
-            )
-        }
-    }
-}
-
-/** The figure: the only lines that change while the download runs. */
-@Composable
-private fun WaitCard(state: State<Wait>, install: Instances.Instance) {
-    val w = state.value
-    val context = LocalContext.current
-    val secondary = MiuixTheme.colorScheme.onSurfaceSecondary
-    Text(
-        installName(install),
-        style = MiuixTheme.textStyles.title4,
-        fontWeight = FontWeight.Medium,
-        color = MiuixTheme.colorScheme.onSurface,
+    DownloadScreen(
+        install = install,
+        dark = dark,
+        wait = wait.value,
+        onStart = {
+            DownloadService.start(context, true)
+            FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING
+            FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE
+        },
+        onPause = { DownloadService.pause(context) },
+        onUnpack = {
+            DownloadService.start(context, false)
+            FirmwareInstall.status.phase = FirmwareInstall.Phase.RUNNING
+        },
+        onBack = onBack,
     )
-    Text(installSystem(install), style = MiuixTheme.textStyles.footnote1, color = secondary)
-    Spacer(Modifier.height(18.dp))
-    val fraction = if (w.whole > 0) (w.done.toFloat() / w.whole).coerceIn(0f, 1f) else 0f
-    LinearProgressIndicator(
-        modifier = Modifier.fillMaxWidth(),
-        progress = fraction,
-    )
-    Spacer(Modifier.height(12.dp))
-    Text(
-        if (w.installing) w.step + " · " + (fraction * 100).roundToInt() + " %"
-        else context.getString(R.string.firmware_progress, Setup.bytes(w.done), Setup.bytes(w.whole)),
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onSurface,
-    )
-    if (w.detail.isNotEmpty()) {
-        Spacer(Modifier.height(4.dp))
-        Text(
-            w.detail,
-            style = MiuixTheme.textStyles.footnote1,
-            color = when (w.tone) {
-                1 -> Color(0xFFF5A623)
-                2 -> Color(0xFFFF453A)
-                else -> secondary
-            },
-        )
-    }
-}
-
-/** What can be pressed, and the sentence that says why it is there. */
-@Composable
-private fun WaitActions(state: State<Wait>, onStart: () -> Unit, onPause: () -> Unit) {
-    val w = state.value
-    val context = LocalContext.current
-    val secondary = MiuixTheme.colorScheme.onSurfaceSecondary
-    if (!w.installing && w.downloaded) {
-        Text(
-            context.getString(R.string.install_body),
-            style = MiuixTheme.textStyles.footnote1,
-            color = secondary,
-        )
-        Spacer(Modifier.height(10.dp))
-    }
-    if (!w.installing && !w.downloaded && !w.running && w.metered) {
-        Text(
-            context.getString(R.string.firmware_metered, Setup.bytes(w.whole)),
-            style = MiuixTheme.textStyles.footnote1,
-            color = Color(0xFFF5A623),
-        )
-        Spacer(Modifier.height(10.dp))
-    }
-    when {
-        // Downloaded but the unpacking failed: it is started again here, not silently.
-        !w.installing && w.downloaded && w.failed ->
-            Button(
-                onClick = onStart,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(context.getString(R.string.install_start)) }
-        !w.installing && !w.downloaded && w.running ->
-            Button(
-                onClick = onPause,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(),
-            ) { Text(context.getString(R.string.firmware_pause)) }
-        !w.installing && !w.downloaded ->
-            Button(
-                onClick = onStart,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(context.getString(if (w.have > 0) R.string.firmware_resume else R.string.firmware_download)) }
-    }
 }
 
 /**
@@ -963,14 +880,14 @@ private fun versionNote(
 // ---- going somewhere ----
 
 /** The name a card shows: an iPhone by its model, the others by their kind. */
-private fun installName(install: Instances.Instance): String {
+internal fun installName(install: Instances.Instance): String {
     val kind = Instances.kind(install)
     if (kind != Device.PHONE) return kind.name
     val row = Device.modelRow(install.model)
     return row?.get(1) ?: install.model.ifEmpty { kind.name }
 }
 
-private fun installSystem(install: Instances.Instance): String {
+internal fun installSystem(install: Instances.Instance): String {
     val kind = Instances.kind(install)
     return kind.system + " " + install.version.ifEmpty { kind.version }
 }
@@ -1252,4 +1169,4 @@ internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifi
 
 /** The activity's strings; the layout is the same in each language. */
 @Composable
-private fun string(id: Int): String = LocalContext.current.getString(id)
+internal fun string(id: Int): String = LocalContext.current.getString(id)
