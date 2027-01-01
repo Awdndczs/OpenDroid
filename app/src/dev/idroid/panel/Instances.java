@@ -165,9 +165,145 @@ final class Instances {
     static synchronized void activate(Context c, String id) {
         Instance i = byId(c, id);
         if (i == null) return;
+        Instance before = active(c);
+        boolean moves = before != null && !before.id.equals(i.id);
+        // The settings of a device are that device's: the ones in use now go back into the
+        // install they were made for, and the one being opened brings its own.
+        if (moves) saveProfile(c, before.id);
+        boolean fresh = !hasProfile(c, i.id);
         write(new File(c.getFilesDir(), POINTER), i.id);
         activeCache = i;
+        if (fresh) {
+            if (anyProfile(c)) clearSettings(c);   // a device of its own starts as it comes
+            saveProfile(c, i.id);                  // the first install keeps the settings there were
+        }
+        loadProfile(c, i.id);
         Device.refresh(c);
+    }
+
+    // ---- the settings one install keeps ----
+
+    /**
+     * The panel and the phone display are settings of a device, not of the app: a size or a
+     * dynamic island set on one install must stay on it when another one is opened. They are
+     * kept in the same files they always were while an install is open, and copied to and from
+     * "instances-prefs" as the app moves between installs.
+     */
+    private static final String PROFILES = "instances-prefs";
+    private static final String[] DEVICE_FILES = {"panel", PhoneDisplay.PREFS};
+    private static final String PROFILE = "<profile>";
+
+    private static android.content.SharedPreferences profiles(Context c) {
+        return c.getSharedPreferences(PROFILES, Context.MODE_PRIVATE);
+    }
+
+    private static boolean hasProfile(Context c, String id) {
+        return id != null && profiles(c).contains(id + "|" + PROFILE);
+    }
+
+    private static boolean anyProfile(Context c) {
+        for (String k : profiles(c).getAll().keySet()) if (k.endsWith("|" + PROFILE)) return true;
+        return false;
+    }
+
+    /** What the settings in use now are worth, one string each: "type|value". */
+    private static String encode(Object v) {
+        if (v instanceof Boolean) return "b|" + v;
+        if (v instanceof Integer) return "i|" + v;
+        if (v instanceof Long) return "l|" + v;
+        if (v instanceof Float) return "f|" + v;
+        if (v instanceof String) return "s|" + v;
+        if (v instanceof java.util.Set) {
+            StringBuilder b = new StringBuilder("S|");
+            boolean first = true;
+            for (Object o : (java.util.Set<?>) v) {
+                if (!first) b.append('\n');
+                b.append(o);
+                first = false;
+            }
+            return b.toString();
+        }
+        return null;
+    }
+
+    private static void decode(android.content.SharedPreferences.Editor e, String key, String v) {
+        if (v.length() < 2) return;
+        String body = v.substring(2);
+        try {
+            switch (v.charAt(0)) {
+                case 'b': e.putBoolean(key, "true".equals(body)); break;
+                case 'i': e.putInt(key, Integer.parseInt(body)); break;
+                case 'l': e.putLong(key, Long.parseLong(body)); break;
+                case 'f': e.putFloat(key, Float.parseFloat(body)); break;
+                case 's': e.putString(key, body); break;
+                case 'S': {
+                    java.util.Set<String> set = new java.util.LinkedHashSet<>();
+                    if (!body.isEmpty()) java.util.Collections.addAll(set, body.split("\n"));
+                    e.putStringSet(key, set);
+                    break;
+                }
+                default: break;
+            }
+        } catch (RuntimeException ignored) { }
+    }
+
+    /** Copies the settings in use now into that install's profile. */
+    private static void saveProfile(Context c, String id) {
+        if (id == null) return;
+        android.content.SharedPreferences p = profiles(c);
+        android.content.SharedPreferences.Editor e = p.edit();
+        String prefix = id + "|";
+        for (String k : p.getAll().keySet()) if (k.startsWith(prefix)) e.remove(k);
+        for (String f : DEVICE_FILES) {
+            for (java.util.Map.Entry<String, ?> en
+                    : c.getSharedPreferences(f, Context.MODE_PRIVATE).getAll().entrySet()) {
+                String v = encode(en.getValue());
+                if (v != null) e.putString(prefix + f + "/" + en.getKey(), v);
+            }
+        }
+        e.putString(prefix + PROFILE, "1");
+        e.commit();
+    }
+
+    /** Makes the settings in use the ones that install has, and no others. */
+    private static void loadProfile(Context c, String id) {
+        if (id == null) return;
+        android.content.SharedPreferences p = profiles(c);
+        for (String f : DEVICE_FILES) {
+            android.content.SharedPreferences target =
+                    c.getSharedPreferences(f, Context.MODE_PRIVATE);
+            String prefix = id + "|" + f + "/";
+            java.util.Map<String, String> want = new java.util.HashMap<>();
+            for (java.util.Map.Entry<String, ?> en : p.getAll().entrySet()) {
+                String k = en.getKey();
+                if (k.startsWith(prefix) && en.getValue() instanceof String) {
+                    want.put(k.substring(prefix.length()), (String) en.getValue());
+                }
+            }
+            android.content.SharedPreferences.Editor e = target.edit();
+            for (String k : target.getAll().keySet()) if (!want.containsKey(k)) e.remove(k);
+            for (java.util.Map.Entry<String, String> en : want.entrySet()) {
+                decode(e, en.getKey(), en.getValue());
+            }
+            e.commit();
+        }
+    }
+
+    /** Hands a new install the settings a device comes with, not the last one's. */
+    private static void clearSettings(Context c) {
+        for (String f : DEVICE_FILES) {
+            c.getSharedPreferences(f, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+    }
+
+    /** The install is gone: its settings go with it. */
+    private static void forgetProfile(Context c, String id) {
+        if (id == null) return;
+        android.content.SharedPreferences p = profiles(c);
+        android.content.SharedPreferences.Editor e = p.edit();
+        String prefix = id + "|";
+        for (String k : p.getAll().keySet()) if (k.startsWith(prefix)) e.remove(k);
+        e.commit();
     }
 
     /**
@@ -233,7 +369,15 @@ final class Instances {
         File pointer = new File(c.getFilesDir(), POINTER);
         String now = text(pointer);
         if (now != null && now.trim().equals(id)) pointer.delete();
+        forgetProfile(c, id);
         invalidate();
+        // The app moves to another install: the settings in use were that one's, so the next
+        // one brings its own.
+        Instance next = active(c);
+        if (next != null && !next.id.equals(id)) {
+            if (!hasProfile(c, next.id)) saveProfile(c, next.id);
+            loadProfile(c, next.id);
+        }
         Device.refresh(c);
     }
 

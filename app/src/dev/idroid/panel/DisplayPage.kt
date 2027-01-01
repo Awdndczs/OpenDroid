@@ -96,7 +96,7 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
         fun points(n: Int) = text(R.string.phone_points_short, n)
         add(Section(
             header = text(R.string.phone_display),
-            items = listOf(
+            items = listOfNotNull(
                 ChoiceItem(
                     text(R.string.phone_zoom),
                     when (now.requestedWidth) {
@@ -121,7 +121,10 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
                     scales.indexOf(now.quality),
                     keywords = "quality render scale resolution 画质 渲染 分辨率",
                 ) { prefs.edit().putInt(PhoneDisplay.SCALE, scales[it]).apply(); a.changed() },
-                islands.indexOf(panel.getString(Kernel.DYNAMIC_ISLAND, "off")).coerceAtLeast(0).let { at ->
+                // An SE's screen is plain at the top: there is no island to put there.
+                if (Device.islandless(a)) null else islands.indexOf(
+                    panel.getString(Kernel.DYNAMIC_ISLAND, "off"),
+                ).coerceAtLeast(0).let { at ->
                     val names = listOf(
                         R.string.settings_dynamic_island_off, R.string.settings_dynamic_island_activities,
                         R.string.settings_dynamic_island_always,

@@ -330,8 +330,11 @@ enum Device {
                 && ((power != null && power.isPowerSaveMode())
                         || DeviceTier.preferLightDisplay(Setup.totalMemory(c), shortSide,
                                 Gpu.rememberedSmallFloor(c), DeviceTier.isMidLowCpu()));
+        // The model's own screen, when the phone has one of its own: an SE keeps its 16:9.
+        Device kind = current(c);
+        int[] own = kind == null ? null : kind.panelSize();
         return new PhoneDisplay(points, quality, prefer2x,
-                shortSide, longSide, navigation, immersive);
+                shortSide, longSide, navigation, immersive, own);
     }
 
     /** Whether Immersive does something on this screen, or is on and may be turned off. */
@@ -695,6 +698,17 @@ enum Device {
             {"iPhone15,2", "iPhone 14 Pro", "1179x2556@460", "a16"},
             {"iPhone15,3", "iPhone 14 Pro Max", "1290x2796@460", "a16"},
     };
+
+    /**
+     * SE phones: a home button and a plain screen at the top. They have neither the iPhone 14's
+     * notch nor the Pro's island, so nothing may be drawn there for them.
+     */
+    static boolean islandless(Context c) {
+        if (current(c) != PHONE) return false;
+        String[] row = modelRow(PHONE.model);
+        return "iPhone14,6".equals(PHONE.model) || "iPhone12,8".equals(PHONE.model)
+                || (row != null && row[1].contains("SE"));
+    }
 
     /** The chip each model id names, for the kernel's --chip. */
     static String[] modelRow(String model) {

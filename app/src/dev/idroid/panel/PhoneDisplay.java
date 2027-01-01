@@ -38,6 +38,17 @@ final class PhoneDisplay {
 
     PhoneDisplay(int requested, int quality, boolean prefer2x, int shortSide, int longSide,
                  int navigation, boolean fillTall) {
+        this(requested, quality, prefer2x, shortSide, longSide, navigation, fillTall, null);
+    }
+
+    /**
+     * {@code panel} is the screen the model has of its own ({@link Device#panelSize()}), or null
+     * for a device that has none. An SE's 1125 × 2001 is 16:9: on a 19.5:9 phone the picture keeps
+     * that shape at 375 × 667 pt, with black above and below it, instead of being stretched to
+     * the host's length — iOS draws its Home button layout for that screen, not a full-screen one.
+     */
+    PhoneDisplay(int requested, int quality, boolean prefer2x, int shortSide, int longSide,
+                 int navigation, boolean fillTall, int[] panel) {
         this.shortSide = shortSide;
         this.longSide = longSide;
         this.fillTall = fillTall;
@@ -49,7 +60,21 @@ final class PhoneDisplay {
                 ? longSide - navigation : longSide;
         this.quality = quality == AUTO || quality == 2 ? quality : 3;
         scale = this.quality == AUTO ? (prefer2x ? 2 : 3) : this.quality;
-        if (requested == IPHONE_14) {
+        // Round in points first so both backing scales have the same layout and even pixels.
+        // Extend the iPhone layout on tall phones, up to 22.5:9 when Immersive is on.
+        // Keep the stock layout on tablets, foldable inner displays and unusually long screens.
+        float ratio = shortSide > 0 ? (float) usableHeight / shortSide : 0;
+        if (fillTall && ratio > 21f / 9) ratio = Math.min(ratio, TALL_MAX);
+        else if (ratio < 844f / 390 || ratio > 21f / 9) ratio = 844f / 390;
+        // A model whose own screen is shorter than this phone's keeps its own shape. Its own
+        // pixels answer the size: an SE is 1125 × 2001 at 3x, 750 × 1334 at 2x.
+        boolean own = panel != null && panel.length >= 2 && panel[0] > 0 && panel[1] > 0
+                && panel[1] / (float) panel[0] < ratio - 0.001f;
+        if (own) {
+            ratio = panel[1] / (float) panel[0];
+            requestedWidth = AUTO;
+            points = panel[0] / (panel[0] >= 1000 ? 3 : 2);
+        } else if (requested == IPHONE_14) {
             // Some apps estimate keyboard height from a table of known screen sizes.
             // A 390 pt width alone can still be taller than the iPhone 14 (#3834).
             requestedWidth = IPHONE_14;
@@ -64,14 +89,9 @@ final class PhoneDisplay {
             points = valid;
         }
         width = points * scale;
-        // Round in points first so both backing scales have the same layout and even pixels.
-        // Extend the iPhone layout on tall phones, up to 22.5:9 when Immersive is on.
-        // Keep the stock layout on tablets, foldable inner displays and unusually long screens.
-        float ratio = shortSide > 0 ? (float) usableHeight / shortSide : 0;
-        if (fillTall && ratio > 21f / 9) ratio = Math.min(ratio, TALL_MAX);
-        else if (ratio < 844f / 390 || ratio > 21f / 9) ratio = 844f / 390;
         // The iPhone 14 preset stays 390 × 844 pt even when Immersive would extend the layout.
-        height = (requested == IPHONE_14 ? 844 : 2 * Math.round(points * ratio / 2)) * scale;
+        height = (own ? Math.round(points * ratio)
+                : requested == IPHONE_14 ? 844 : 2 * Math.round(points * ratio / 2)) * scale;
     }
 
     /**

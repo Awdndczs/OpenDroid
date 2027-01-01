@@ -316,7 +316,8 @@ final class Kernel {
             saveMacPanelSpec(c, macPanelSpec);
         }
         String islandOverride = device == Device.PHONE ? BootStats.dynamicIslandOverride(extra) : null;
-        String islandMode = device == Device.PHONE
+        // An SE's screen is plain at the top: no notch, and no island, whatever the setting says.
+        String islandMode = device == Device.PHONE && !Device.islandless(c)
                 ? BootStats.resolveDynamicIslandMode(panelPrefs.getString(DYNAMIC_ISLAND, "off"), extra)
                 : "off";
         boolean islandFill = "always".equals(islandMode);
@@ -516,7 +517,9 @@ final class Kernel {
             LogShare.beforeBoot(home);
             Pin.wrap(cmd);  // S20: keep ikernel and its guests off the M5 cores (#1961)
             ProcessBuilder builder = new ProcessBuilder(cmd);
-            String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
+            // An SE has no island to cut out: the hole would sit in the black above its screen.
+            String hole = device == Device.PHONE && !Device.islandless(c)
+                    && (display != null || !PhoneDisplay.panel(extra))
                     ? Device.cameraHole(c, display) : null;
             if (hole != null) builder.environment().put("IDROID_CAMERA_HOLE", hole);
             process = builder

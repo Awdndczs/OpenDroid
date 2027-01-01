@@ -225,7 +225,16 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
                 changed()
             }
             val islandModes = listOf("off", "activities", "always")
+            // An SE's screen is plain at the top, so it has neither the notch nor the island to set.
+            val islandless = Device.islandless(context)
             var island by remember { mutableIntStateOf(islandModes.indexOf(panelPrefs.getString(Kernel.DYNAMIC_ISLAND, "off")).coerceAtLeast(0)) }
+            LaunchedEffect(islandless) {
+                if (islandless && panelPrefs.getString(Kernel.DYNAMIC_ISLAND, "off") != "off") {
+                    panelPrefs.edit().putString(Kernel.DYNAMIC_ISLAND, "off").apply()
+                    island = 0
+                }
+            }
+            if (!islandless) {
             SettingRow(
                 s(R.string.settings_dynamic_island),
                 value = listOf(
@@ -251,6 +260,7 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
                 }
             }
             Note(s(R.string.settings_dynamic_island_detail))
+            }
             ToggleRow(
                 s(R.string.settings_lock_screen),
                 summary = s(R.string.settings_lock_screen_detail),
