@@ -119,7 +119,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.shape.ContinuousCapsule
-import dev.idroid.panel.ui.IconTile
+import dev.idroid.panel.ui.Sign
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.roundToInt
@@ -603,8 +603,8 @@ private fun PickKindPage(dark: Boolean, onBack: () -> Unit, onPick: (Device) -> 
                         .padding(16.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                        // The official app's own sign for the device, white on its tile.
-                        IconTile(kind.tile(), 46.dp)
+                        // The official app's own sign for the device, in the accent blue and no tile.
+                        Sign(kind.tile().sign, 46.dp, MiuixTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(kind.kind, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
@@ -703,6 +703,7 @@ internal data class Wait(
     val done: Long = 0,
     val whole: Long = 0,
     val step: String = "",
+    val installStep: Int = -1,
     val detail: String = "",
     val tone: Int = 0,        // 0 the surface's own colour, 1 a warning, 2 a failure
     val failed: Boolean = false,
@@ -777,6 +778,7 @@ private fun readWait(context: Context, metered: Boolean): Wait {
         done = done,
         whole = whole,
         step = step,
+        installStep = if (installing) build.step else -1,
         detail = detail,
         tone = tone,
         failed = failed,

@@ -90,4 +90,5 @@
     <string name="setup_step">Step %1$d of %2$d</string>
     <string name="welcome_body">iDroid runs iOS, the operating system for iPhone, inside this app.</string>
     <string name="settings_bootstrap_preparing_slow">Still looking up the Irisin release inside the system. If this does not move on, the system\'s own network is not reaching GitHub.</string>
+    <string name="stage_unpack">Unpacking</string>
 </resources>

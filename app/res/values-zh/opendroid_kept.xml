@@ -89,4 +89,5 @@
     <string name="setup_step">第 %1$d 步，共 %2$d 步</string>
     <string name="welcome_body">iDroid 在这个 App 里运行 iPhone 的系统 iOS。</string>
     <string name="settings_bootstrap_preparing_slow">还在客体系统里查 Irisin 的最新版本。一直停在这里，说明客体系统自己连不上 GitHub。</string>
+    <string name="stage_unpack">解包</string>
 </resources>
