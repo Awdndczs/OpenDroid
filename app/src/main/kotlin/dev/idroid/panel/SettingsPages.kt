@@ -1320,37 +1320,97 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
 
     if (current == Device.PHONE) {
         val home = Kernel.home(context)
+        val root = java.io.File(home, "root")
         val key = PackageBootstrap.ENABLED + current.model
         val tweaksKey = PackageBootstrap.TWEAKS_ENABLED + current.model
-        val there = PackageBootstrap.isInstalled(java.io.File(home, "root")) || PackageDownload.ready(PackageDownload.dir(home))
-        // The switch does its own work here: a bootstrap that is not there yet is fetched, and
-        // the setting comes on when both parts are, so tapping it never leaves this page.
-        var busy by remember { mutableIntStateOf(-1) }       // percent being fetched, or -1
+        // Since 0.14 the package manager is put in from inside the running system: the guest
+        // daemon fetches Irisin's release and registers its app there, so there is nothing here
+        // to download and unpack. What the switch can check is that the system is up.
+        val there = DaemonClient.readLocalBootstrap(root) != null || PackageBootstrap.isInstalled(root)
+        var busy by remember { mutableStateOf<String?>(null) }   // the phase being shown, or null
         var asking by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf<String?>(null) }
-        val sileoOn = there && panelPrefs.getBoolean(key, false)
+        val on = there && panelPrefs.getBoolean(key, false)
+        val install = { layout: String ->
+            busy = s(R.string.settings_bootstrap_phase_preparing)
+            val activity = context as? Activity
+            fun show(text: String?) {
+                if (text == null) return
+                activity?.runOnUiThread { busy = text }
+            }
+            Thread({
+                var why: String? = null
+                var done = false
+                try {
+                    val client = DaemonClient.forRoot(root)
+                    // The system has to be running: the install is the daemon's to do.
+                    if (!DaemonClient.isReachable(root)) {
+                        why = null
+                        activity?.runOnUiThread {
+                            busy = null
+                            sheets.info(
+                                s(R.string.settings_bootstrap_not_running_title),
+                                s(R.string.settings_bootstrap_not_running_message),
+                            )
+                        }
+                        return@Thread
+                    }
+                    client.installBootstrap(layout, false, null) { status ->
+                        val phase = status.phase ?: ""
+                        val text = when (phase) {
+                            "downloading" -> if (status.totalBytes > 0) s(
+                                R.string.settings_bootstrap_phase_downloading_progress,
+                                Setup.bytes(status.downloadedBytes),
+                                Setup.bytes(status.totalBytes),
+                            ) else s(R.string.settings_bootstrap_phase_downloading)
+                            "extracting" -> s(R.string.settings_bootstrap_phase_extracting)
+                            "installing" -> s(R.string.settings_bootstrap_phase_installing)
+                            "firmware" -> s(R.string.settings_bootstrap_phase_firmware)
+                            "packages" -> s(R.string.settings_bootstrap_phase_packages)
+                            "failed" -> status.message?.takeIf { it.isNotEmpty() } ?: s(R.string.settings_bootstrap_install_failed_title)
+                            else -> s(R.string.settings_bootstrap_phase_preparing)
+                        }
+                        show(text)
+                    }
+                    done = true
+                } catch (e: java.io.IOException) {
+                    why = e.message ?: e.toString()
+                }
+                activity?.runOnUiThread {
+                    busy = null
+                    if (done) {
+                        panelPrefs.edit().putBoolean(key, true).apply()
+                        changed()
+                    } else {
+                        failed = why ?: s(R.string.settings_bootstrap_install_failed_title)
+                    }
+                }
+            }, "irisin-install").start()
+        }
         Group {
             ToggleRow(
                 s(R.string.settings_packages),
-                summary = if (busy >= 0) s(R.string.settings_packages_downloading, busy)
-                else s(R.string.settings_packages_detail),
-                checked = sileoOn,
-                enabled = busy < 0,
-            ) { on ->
-                if (!on) {
+                summary = busy ?: s(R.string.settings_packages_detail),
+                checked = on,
+                enabled = busy == null,
+            ) { want ->
+                if (!want) {
                     panelPrefs.edit().putBoolean(key, false).putBoolean(tweaksKey, false).apply()
+                    changed()
+                } else if (there) {
+                    panelPrefs.edit().putBoolean(key, true).apply()
                     changed()
                 } else {
                     asking = true
                 }
             }
-            if (sileoOn) {
+            if (on) {
                 ToggleRow(
                     s(R.string.settings_tweaks),
                     summary = s(R.string.settings_tweaks_detail),
                     checked = panelPrefs.getBoolean(tweaksKey, false),
-                ) { on ->
-                    panelPrefs.edit().putBoolean(tweaksKey, on).apply()
+                ) { want ->
+                    panelPrefs.edit().putBoolean(tweaksKey, want).apply()
                     changed()
                 }
             }
@@ -1363,28 +1423,21 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
             onDismiss = { asking = false },
         ) {
             asking = false
-            if (there) {
-                panelPrefs.edit().putBoolean(key, true).apply()
-                changed()
-            } else if (context is Activity) {
-                busy = 0
-                PackageEnable.download(context, home,
-                    progress = { busy = it },
-                    done = { why ->
-                        busy = -1
-                        if (why == null) {
-                            panelPrefs.edit().putBoolean(key, true).apply()
-                            changed()
-                        } else {
-                            failed = why
-                        }
-                    })
+            sheets.choose(
+                s(R.string.settings_bootstrap_install_title),
+                listOf(
+                    s(R.string.settings_bootstrap_layout_roothide_recommended),
+                    s(R.string.settings_bootstrap_layout_rootless_deprecated),
+                ),
+                0,
+            ) { which ->
+                install(if (which == 0) DaemonClient.LAYOUT_ROOTHIDE else DaemonClient.LAYOUT_ROOTLESS)
             }
         }
         failed?.let { why ->
             MessageDialog(
-                title = s(R.string.settings_packages),
-                body = s(R.string.settings_packages_download_failed, why),
+                title = s(R.string.settings_bootstrap_install_failed_title),
+                body = s(R.string.settings_bootstrap_install_failed, why),
                 onDismiss = { failed = null },
             )
         }
