@@ -164,16 +164,19 @@ class HomeActivity : ComponentActivity() {
         askForNearbyWifi()
         // A newer build on GitHub: the offer is raised at the start, once a process.
         UpdateCheck.onLaunch(this)
-        if (intent?.getBooleanExtra("settings", false) == true) {
+        val asked = intent?.getBooleanExtra("settings", false) == true
+        if (asked) {
             jump.intValue++
             intent.removeExtra("settings")
         }
-        // 上次打开的系统：开关开着就这一次直接进去，首页留着当回来的地方。
-        val autoOpen = if (LaunchPrefs.openLast(this)) {
-            Instances.lastOpened(this)?.takeIf { Instances.installed(it, this) }?.also {
+        // 上次打开的系统：开关开着就这一次直接进去；它自己一个任务，所以首页还是回来时的那页。
+        // 来要设置的那一次不开：设置是这次要看的，系统留在它自己的任务里。
+        if (!asked && LaunchPrefs.openLast(this)) {
+            Instances.lastOpened(this)?.takeIf { Instances.installed(it, this) }?.let {
                 Instances.activate(applicationContext, it.id)
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-        } else null
+        }
         setContent {
             val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
             DisposableEffect(Unit) {
@@ -186,7 +189,7 @@ class HomeActivity : ComponentActivity() {
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
             MiuixTheme(controller = controller) {
-                Home(tick.intValue, jump.intValue, autoOpen)
+                Home(tick.intValue, jump.intValue)
                 glassDialog.value?.let { GlassDialogCard(it) { glassDialog.value = null } }
             }
         }
@@ -247,7 +250,7 @@ private sealed interface Route {
 private val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
 @Composable
-private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = null) {
+private fun Home(refresh: Int, jump: Int = 0) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     var route by remember { mutableStateOf<Route>(Route.Devices) }
@@ -266,21 +269,15 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
 
     var crash by remember { mutableStateOf(CrashGuard.last(context)) }
 
-    // The system on screen, inside this window: its own page of the home, not a task that
-    // opens over it. Set when a device is opened and cleared when the player goes back.
-    var open by remember { mutableStateOf(autoOpen) }
     // Installs made, opened or removed while the home stayed on screen: the list and the
     // settings are built again by these.
     var listTick by remember { mutableIntStateOf(0) }
     var settingsTick by remember { mutableIntStateOf(0) }
 
     // The settings were asked for from outside: go to that page once, then stay where the user
-    // goes. A system open over the home is put away first, so the settings are what is seen.
+    // goes. A system of another task is not touched by this: it keeps running where it is.
     LaunchedEffect(jump) {
-        if (jump > 0) {
-            open = null
-            settle(1f)
-        }
+        if (jump > 0) settle(1f)
     }
 
     val backdrop = rememberLayerBackdrop()
@@ -292,9 +289,7 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
     val cardStyle = rememberCardGlassStyle(dark)
     val cardEffects = rememberCardGlassEffects(cardStyle)
 
-    BackHandler(enabled = open != null) { open = null }
-
-    BackHandler(enabled = open == null && route != Route.Devices) {
+    BackHandler(enabled = route != Route.Devices) {
         route = when (val r = route) {
             is Route.PickVersion -> Route.PickModel(r.kind)
             is Route.PickModel -> Route.PickKind
@@ -337,10 +332,7 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
                         DevicesPage(
                             refresh = refresh + listTick,
                             dark = dark,
-                            onOpen = { install ->
-                                openInstall(context, install)
-                                open = install
-                            },
+                            onOpen = { install -> openInstall(context, install) },
                             onSettings = { install ->
                                 // Its settings are the ones on the next page, for that install.
                                 Instances.activate(context.applicationContext, install.id)
@@ -374,7 +366,6 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
                         route = Route.Devices
                         pos = 0f
                         listTick++
-                        open = r.install
                     },
                     onBack = {
                         route = Route.Devices
@@ -387,7 +378,7 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
 
         }
 
-        if (route == Route.Devices && open == null) {
+        if (route == Route.Devices) {
             BottomBar(
                 progress = pos,
                 dark = dark,
@@ -401,13 +392,6 @@ private fun Home(refresh: Int, jump: Int = 0, autoOpen: Instances.Instance? = nu
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        }
-
-        open?.let { install ->
-            GuestScreen(install, onClose = {
-                open = null
-                listTick++
-            })
         }
 
         crash?.let { text ->
@@ -979,94 +963,6 @@ private fun versionNote(
 // ---- going somewhere ----
 
 /** The name a card shows: an iPhone by its model, the others by their kind. */
-/**
- * A system on the home's own screen: the panel is this page's view, so it is not a task that
- * opens over the devices. Back (the chip, or Android's) leaves the system running and returns
- * to the devices; a system of another install ends when one is opened, because only one runs.
- */
-@Composable
-private fun GuestScreen(install: Instances.Instance, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val activity = context as? android.app.Activity
-    var generation by remember(install.id) { mutableIntStateOf(0) }
-    var phase by remember(install.id, generation) { mutableStateOf(GuestPane.Phase.STARTING) }
-    val pane = remember(install.id, generation) {
-        if (activity == null) null else GuestPane.of(activity, install.id, fresh = generation > 0)
-    }
-    val livePhase by rememberUpdatedState(phase)
-
-    DisposableEffect(pane) {
-        pane?.onPhase = { phase = it }
-        pane?.onRestart = { generation++ }
-        pane?.start()
-        onDispose {
-            pane?.onPhase = null
-            pane?.onRestart = null
-        }
-    }
-
-    // iOS draws its own screen, edges to edge: Android's bars would sit on top of it.
-    DisposableEffect(activity) {
-        val window = activity?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (pane != null) {
-            AndroidView(factory = { pane.panel }, modifier = Modifier.fillMaxSize())
-        }
-
-        // Nothing of the app over the picture: back (the gesture, or Android's button) is the
-        // way out, and it leaves the system running for the next time this one is opened.
-
-        // While it starts, the screen is simply what the system draws (nothing yet): no card.
-        // Only an end with a reason worth reading gets one.
-        val message = when (livePhase) {
-            GuestPane.Phase.STARTING -> null
-            GuestPane.Phase.RUNNING -> null
-            GuestPane.Phase.SETUP -> string(R.string.home_setup_needed)
-            GuestPane.Phase.NO_FIRMWARE -> string(R.string.first_boot_no_firmware)
-            GuestPane.Phase.FAILED -> string(R.string.status_failed)
-            GuestPane.Phase.ENDED -> string(R.string.home_off)
-        }
-        if (message != null) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(32.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MiuixTheme.colorScheme.surface)
-                    .padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(message, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (livePhase == GuestPane.Phase.SETUP) {
-                        ActionChip(string(R.string.settings_title)) {
-                            context.startActivity(Intent(context, SetupActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    } else if (livePhase != GuestPane.Phase.STARTING) {
-                        ActionChip(string(R.string.home_retry)) { generation++ }
-                    }
-                    ActionChip(string(R.string.home_devices), onClose)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionChip(label: String, onClick: () -> Unit) {
-    Button(onClick = onClick, colors = ButtonDefaults.buttonColorsPrimary()) {
-        Text(label, style = MiuixTheme.textStyles.button, color = Color.White)
-    }
-}
-
 private fun installName(install: Instances.Instance): String {
     val kind = Instances.kind(install)
     if (kind != Device.PHONE) return kind.name
@@ -1080,14 +976,17 @@ private fun installSystem(install: Instances.Instance): String {
 }
 
 /**
- * Opening a device makes its install the one the app is: the screen itself is the home's next
- * page, booted there by [GuestPane] — a system of another install ends first, so picking a
- * second iPhone switches to it instead of opening beside the first.
+ * Opening a device makes its install the one the app is, and opens its system the way the app did
+ * before the home existed: a task of its own ([MainActivity]), so the home stays the page that is
+ * come back to and a running system is not the home's own window.
  */
 private fun openInstall(context: Context, install: Instances.Instance) {
     Instances.activate(context.applicationContext, install.id)
     // 下次开 App 时要打开的那个：记住的是真正进去过的系统，不是刚建好还没开的。
     Instances.opened(context.applicationContext, install.id)
+    context.startActivity(
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }
 
 /** The install is made and the app opened: the guide (Setup) takes it from the firmware on. */

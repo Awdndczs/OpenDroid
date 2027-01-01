@@ -176,10 +176,11 @@ internal class GuestQuickActions(private val activity: MainActivity, private val
             }
             add(button(R.drawable.nav_settings, R.string.settings_title).to {
                 activity.unpinIfPinned()
-                // OpenDroid: the settings are the home page's own, in a window of their own, so
-                // asking for them here leaves the system this menu sits on running.
+                // OpenDroid: the settings are the home page's own, so this opens that page of the
+                // home. The home is another task, so the system this menu sits on keeps running.
                 activity.startActivity(
-                    Intent(activity, SettingsWindow::class.java)
+                    Intent(activity, HomeActivity::class.java)
+                        .putExtra("settings", true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             })

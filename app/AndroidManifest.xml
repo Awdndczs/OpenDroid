@@ -112,16 +112,6 @@
             android:taskAffinity="dev.idroid.panel.reshape"
             android:excludeFromRecents="true"
             android:noHistory="true" />
-        <!-- The settings on their own: the launcher's long press and the running system's quick
-             actions land here, in a task of their own, so a system left running in the background
-             is not touched by asking for the settings. The pages are the home's own. -->
-        <activity
-            android:name=".SettingsWindow"
-            android:exported="true"
-            android:label="@string/settings_title"
-            android:theme="@style/Theme.Idroid"
-            android:taskAffinity="dev.idroid.panel.settings"
-            android:windowSoftInputMode="adjustResize" />
         <!-- Upstream's settings, kept declared so any path that opens it works; the home page's
              own settings (HomeActivity) are what OpenDroid shows. -->
         <activity

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's menu on the app's icon (a long press): the settings on their own, in a
-     window of their own, so a system left running in the background stays running. -->
+<!-- The launcher's menu on the app's icon (a long press): the home, on its settings page. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="settings"
@@ -11,6 +10,8 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="dev.idroid.open"
-            android:targetClass="dev.idroid.panel.SettingsWindow" />
+            android:targetClass="dev.idroid.panel.HomeActivity">
+            <extra android:name="settings" android:value="true" />
+        </intent>
     </shortcut>
 </shortcuts>
