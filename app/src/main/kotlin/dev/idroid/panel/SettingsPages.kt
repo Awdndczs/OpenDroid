@@ -155,16 +155,6 @@ internal fun DisplayPage(context: Context, sheets: Sheets, changed: () -> Unit) 
                 activity?.recreate()
             }
         }
-        if (Build.VERSION.SDK_INT >= 31) {
-            ToggleRow(
-                s(R.string.settings_color_style),
-                summary = s(R.string.settings_color_style_detail),
-                checked = ThemePrefs.monet(context),
-            ) { on ->
-                ThemePrefs.setMonet(context, on)
-                activity?.recreate()
-            }
-        }
     }
 
     if (current == Device.PHONE) {
@@ -863,7 +853,10 @@ internal fun LanguagePage(context: Context, sheets: Sheets, changed: () -> Unit)
             }
         }
         if (current.ios()) {
-            SettingRow(s(R.string.settings_language_guest), value = AppLanguage.guestSummary(context)) {
+            SettingRow(
+                s(R.string.settings_language_guest),
+                value = AppLanguage.guestLabels(context).getOrNull(AppLanguage.guestSelected(context)).orEmpty(),
+            ) {
                 sheets.choose(
                     s(R.string.settings_language_guest),
                     AppLanguage.guestLabels(context).toList(),

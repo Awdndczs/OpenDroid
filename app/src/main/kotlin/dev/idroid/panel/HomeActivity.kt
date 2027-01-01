@@ -732,7 +732,7 @@ private fun readWait(context: Context, metered: Boolean): Wait {
     var failed = build.phase == FirmwareInstall.Phase.FAILED
     when {
         installing -> {
-            step = FirmwareInstall.stepName()
+            step = FirmwareInstall.stepWord(context)
             detail = FirmwareInstall.progressDetail(context)
         }
         running -> when (status.phase) {

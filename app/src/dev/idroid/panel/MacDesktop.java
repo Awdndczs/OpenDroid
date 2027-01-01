@@ -210,7 +210,7 @@ final class MacDesktop {
 
     static final class Config {
         boolean enabled;
-        boolean setupDone;
+        boolean setupDone;   // OpenDroid: the guide's setup block stays until it is read
         boolean forwardAudio = true;
         boolean turnScreenOff = true;
         boolean naturalScroll;

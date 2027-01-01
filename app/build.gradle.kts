@@ -62,13 +62,14 @@ android {
         applicationId = "dev.idroid.open"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1323
-        versionName = "0.14.778"
+        versionCode = 1324
+        versionName = "0.15.779"
     }
 
     sourceSets["main"].apply {
         manifest.srcFile(strippedManifest.get().asFile.path)
         java.srcDirs("src")
+        kotlin.srcDirs("src")
         res.srcDirs("res")
         // assets-prebuilt holds what the reference package's assets/ has, put there by
         // scripts/build-gradle.sh before the build.
@@ -133,4 +134,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
     implementation("com.github.HaoZai000.SoftGlass:softglass:0.1.7")
+    implementation("io.github.kyant0:backdrop:2.0.2")
 }

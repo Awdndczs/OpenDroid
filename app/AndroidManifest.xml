@@ -44,6 +44,9 @@
          when the user turns it on. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <!-- Normal-level permission on OPLUS/OnePlus devices for receiving non-root stylus side-button
+         broadcasts from com.oplus.ipemanager; ignored on other OEMs. -->
+    <uses-permission android:name="com.oplus.ipemanager.permission.receiver.DOUBLE_CLICK" />
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
@@ -109,6 +112,15 @@
             android:taskAffinity="dev.idroid.panel.reshape"
             android:excludeFromRecents="true"
             android:noHistory="true" />
+        <!-- Upstream's settings, kept declared so any path that opens it works; the home page's
+             own settings (HomeActivity) are what OpenDroid shows. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title"
+            android:theme="@style/Theme.Idroid"
+            android:taskAffinity="dev.idroid.panel.settings"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".DisplayActivity"
             android:exported="false"
