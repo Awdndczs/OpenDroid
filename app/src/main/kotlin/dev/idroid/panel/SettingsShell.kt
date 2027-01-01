@@ -102,6 +102,20 @@ class Sheets {
     var anchor by mutableStateOf<Rect?>(null)
     var ask by mutableStateOf<Ask?>(null)
     var info by mutableStateOf<Info?>(null)
+    /** A card a page draws itself, over the whole home: it needs the page behind it to be glass. */
+    var card by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
+    /** What a touch beside that card does: the page lets go of it. */
+    var onCardDismiss: (() -> Unit)? = null
+
+    fun show(content: @Composable ColumnScope.() -> Unit, onDismiss: () -> Unit) {
+        card = content
+        onCardDismiss = onDismiss
+    }
+
+    fun hide() {
+        card = null
+        onCardDismiss = null
+    }
 
     fun choose(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         pick = Pick(title, options, selected, onPick)
@@ -121,11 +135,10 @@ internal val LocalSheets = staticCompositionLocalOf { Sheets() }
 // ---- the shell ----
 
 @Composable
-internal fun SettingsScreen(modifier: Modifier = Modifier) {
+internal fun SettingsScreen(modifier: Modifier = Modifier, sheets: Sheets = remember { Sheets() }) {
     val context = LocalContext.current
     var stack by remember { mutableStateOf(listOf(SettingPage.Main)) }
     var version by remember { mutableIntStateOf(0) }
-    val sheets = remember { Sheets() }
     val page = stack.last()
 
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
@@ -194,11 +207,6 @@ internal fun SettingsScreen(modifier: Modifier = Modifier) {
                     }
                     }
                 }
-            }
-            sheets.pick?.let { GlassMenu(it, sheets.anchor) { sheets.pick = null } }
-            sheets.ask?.let { AskDialog(it) { sheets.ask = null } }
-            sheets.info?.let { info ->
-                MessageCard(info.title, info.body, onDismiss = { sheets.info = null })
             }
         }
     }
@@ -378,7 +386,7 @@ internal fun DialogCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun AskDialog(ask: Ask, onDismiss: () -> Unit) {
+internal fun AskDialog(ask: Ask, onDismiss: () -> Unit) {
     var text by remember(ask) { mutableStateOf(ask.initial) }
     DialogSurface(onDismiss = onDismiss) {
         AlertTitle(ask.title)

@@ -111,3 +111,38 @@ fun Modifier.glassCard(shape: Shape): Modifier {
     val env = LocalGlassEnv.current ?: return this
     return drawBackdrop(backdrop = env.backdrop, shape = { shape }, effects = env.effects)
 }
+
+/**
+ * The dialogs' glass: it samples the page itself, not just the wallpaper, so the cards and rows
+ * behind it are seen bent through the panel — that is what makes it read as glass. Its blur is
+ * three times the cards', its lens a little thicker, and it keeps a key of its own: one shader
+ * program per key, so it cannot share the cards' corner radius.
+ */
+@Composable
+fun rememberDialogGlassStyle(dark: Boolean): SoftGlassStyle =
+    remember(dark) {
+        GlassPreset.Default.chromeStyle(GlassMaterialLevel.SOFT, dark, fill = BarFill).copy(
+            edgeWidth = 32f,
+            thickness = 96f,
+            refractionScale = 1.2f,
+            refractIOR = 3.6f,
+            bodyDensity = 1f,
+            innerColorMix = 0.12f,
+            glassColorMix = 0.06f,
+            edgeHighlight = true,
+        )
+    }
+
+/** Every dialog is drawn with this radius: the shader holds one value for all of them. */
+val DialogGlassRadius: Dp = 30.dp
+
+fun dialogGlassEffects(style: SoftGlassStyle): GlassEffectScope.() -> Unit = {
+    blur(14f.dp.toPx())
+    runtimeShaderEffect(
+        key = "dialog_glass",
+        shaderString = SOFT_GLASS_LIVE_SHADER,
+        uniformShaderName = "content",
+    ) {
+        applySoftGlass(style, width = size.width, height = size.height, radiusPx = DialogGlassRadius.toPx())
+    }
+}

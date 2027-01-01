@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +104,7 @@ internal fun AlertCard(
     fill: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(30.dp)
+    val shape = com.haooz.softglass.shape.ContinuousRoundedRectangle(DialogGlassRadius)
     // Without a glass to draw (a device that cannot sample, or a window of its own) the card still
     // has to be a card: a flat surface holds it up.
     val solid = fill || LocalGlassEnv.current == null
@@ -323,7 +324,11 @@ internal fun MessageCard(
     }
 }
 
-/** The same message in a window: a page's own dialog, laid out over the page it belongs to. */
+/**
+ * A message a page puts up. It is not drawn where the page is: the page hands the card to the
+ * home, which draws it above the layer the page itself is recorded in — a glass drawn inside that
+ * layer samples itself, and turns into a smear. A page that leaves the screen takes its card with it.
+ */
 @Composable
 internal fun MessageDialog(
     title: String?,
@@ -333,10 +338,27 @@ internal fun MessageDialog(
     onDismiss: () -> Unit,
     onConfirm: (() -> Unit)? = null,
 ) {
-    WindowAlert(onDismiss = onDismiss) {
-        title?.let { AlertTitle(it) }
-        AlertBody(body)
-        AlertButtons(messageButtons(confirm, danger, onConfirm)) { onDismiss() }
+    val sheets = LocalSheets.current
+    DisposableEffect(title, body, confirm, danger) {
+        sheets.show(
+            content = {
+                title?.let { AlertTitle(it) }
+                AlertBody(body)
+                AlertButtons(messageButtons(confirm, danger, onConfirm)) { onDismiss() }
+            },
+            onDismiss = onDismiss,
+        )
+        onDispose { sheets.hide() }
+    }
+}
+
+/** A page's own card, drawn the same way: it brings whatever composable it needs. */
+@Composable
+internal fun PageCard(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val sheets = LocalSheets.current
+    DisposableEffect(Unit) {
+        sheets.show(content = content, onDismiss = onDismiss)
+        onDispose { sheets.hide() }
     }
 }
 

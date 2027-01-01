@@ -309,6 +309,13 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
     }
 
     val glassEnv = remember(paper, cardEffects) { GlassEnv(paper, cardEffects) }
+    // The dialogs sample the page, not only the paper: rows and cards behind them are what a
+    // glass panel is for. They are drawn outside the recorded layer, or they would sample
+    // themselves.
+    val dialogStyle = rememberDialogGlassStyle(dark)
+    val dialogEffects = remember(dialogStyle) { dialogGlassEffects(dialogStyle) }
+    val dialogEnv = remember(backdrop, dialogEffects) { GlassEnv(backdrop, dialogEffects) }
+    val sheets = remember { Sheets() }
 
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
@@ -351,7 +358,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                         )
                     }
                     Box(Modifier.fillMaxSize().offset { IntOffset(((1f - pos) * widthPx).roundToInt(), 0) }) {
-                        key(settingsTick) { SettingsScreen() }
+                        key(settingsTick) { SettingsScreen(sheets = sheets) }
                     }
                 }
                 Route.Welcome -> WelcomePage(dark) { kind -> route = Route.PickModel(kind, welcome = true) }
@@ -415,7 +422,26 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
 
         // The dialogs of the whole app: over everything, and in this window, so their glass has
         // the page behind it to bend.
+        // The menu hangs off its row in a popup of its own: it keeps the cards' glass, which is
+        // what it was measured against.
         CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
+            sheets.pick?.let { GlassMenu(it, sheets.anchor) { sheets.pick = null } }
+        }
+        CompositionLocalProvider(LocalGlassEnv provides dialogEnv) {
+            sheets.card?.let { card ->
+                DialogSurface(
+                    onDismiss = {
+                        val go = sheets.onCardDismiss
+                        sheets.hide()
+                        go?.invoke()
+                    },
+                    content = card,
+                )
+            }
+            sheets.ask?.let { ask -> AskDialog(ask) { sheets.ask = null } }
+            sheets.info?.let { info ->
+                MessageCard(info.title, info.body, onDismiss = { sheets.info = null })
+            }
             overlay()
         }
     }

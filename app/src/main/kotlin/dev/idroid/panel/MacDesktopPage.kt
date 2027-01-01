@@ -351,7 +351,7 @@ internal fun MacPage(context: Context, sheets: Sheets, changed: () -> Unit) {
     }
 
     restart?.let { (runningSpec, desiredSpec) ->
-        WindowAlert(onDismiss = { restart = null }) {
+        PageCard(onDismiss = { restart = null }) {
             AlertTitle(s(R.string.mac_desktop_restart_title, desiredSpec))
             AlertBody(
                 if (runningSpec.isEmpty()) s(R.string.mac_desktop_restart_body_unknown, desiredSpec)

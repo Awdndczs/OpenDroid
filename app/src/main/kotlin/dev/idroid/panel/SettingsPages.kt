@@ -1058,8 +1058,8 @@ private fun EditableDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var body by remember { mutableStateOf(text) }
-    WindowAlert(onDismiss = onDismiss) {
+    PageCard(onDismiss = onDismiss) {
+        var body by remember { mutableStateOf(text) }
         AlertTitle(title)
         Text(hint, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceSecondary)
         Spacer(Modifier.height(10.dp))
@@ -1572,7 +1572,7 @@ private fun DiagDialog(context: Context, previous: String?, onDismiss: () -> Uni
             add(GlassDialogButton(s(android.R.string.ok), 1, Runnable { }))
         }
     }
-    WindowAlert(onDismiss = onDismiss) {
+    PageCard(onDismiss = onDismiss) {
         AlertTitle(s(if (showingOld) R.string.boot_previous else R.string.diag_title))
         AlertBody(if (showingOld) old ?: "" else report)
         AlertButtons(buttons) { onDismiss() }
