@@ -36,7 +36,11 @@ import java.io.IOException
 internal class AboutPage(a: SettingsActivity) : SettingsPage(a) {
     override val title = R.string.settings_cat_about
 
-    override fun settle() = Update.offer(a)
+    // Asking as the page opens is what makes a newer build show up in a dialog rather than only
+    // in the row: the check runs by itself, and its answer is offered the moment it arrives.
+    override fun settle() {
+        if (!Update.checked && !Update.checking) Update.check(a)
+    }
 
     override fun sections(): List<Section> = listOf(
         Section(listOf(update())),
@@ -113,6 +117,7 @@ private object Update {
     private var beta = false
 
     fun check(c: Context) {
+        val act = c as? android.app.Activity
         val wanted = UpdateCheck.beta(c)
         if (checking && beta == wanted) return
         beta = wanted
@@ -125,7 +130,11 @@ private object Update {
             checked = true
             error = failure
             newer = found
-            offered = found == null
+            offered = true
+            // A newer build is said at once, and in the card the rest of the panel's alerts use.
+            if (found != null && act != null && !act.isFinishing && !act.isDestroyed) {
+                UpdateCheck.offer(act, found, false)
+            }
         }
     }
 

@@ -425,7 +425,8 @@ final class UpdateCheck {
             b.setNegativeButton(R.string.update_later, null);
             b.setNeutralButton(R.string.update_page, (d, w) -> open(a, r.page));
         }
-        b.show().<TextView>findViewById(android.R.id.message).setTextIsSelectable(true);
+        // The card is Compose now: no view of its own to make the notes selectable in.
+        b.show();
     }
 
     static String currentVersion(Context c) {
