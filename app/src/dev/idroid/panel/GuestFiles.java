@@ -99,7 +99,9 @@ final class GuestFiles {
         File daemonBin = new File(root, "usr/libexec/idroid-daemon");
         Log.i(TAG, "guest files: " + daemons + " daemon files, idroid-daemon "
                 + (daemonBin.isFile() ? daemonBin.length() + " bytes" : "MISSING"));
-        deleteRetiredDaemons(root, "idroid-installd", "idroid-dns", "idroid-location", "idroid-cellular");
+        // idroid-installd stays: it is the only process serving the root channel Sileo's
+        // helper uses (/private/var/idroid/pkgd.sock), and it is what puts the helper in place.
+        deleteRetiredDaemons(root, "idroid-dns", "idroid-location", "idroid-cellular");
         if (device == Device.PHONE) {
             // SpringBoard keeps previously published status bar overrides over a restart;
             // idroid-daemon republishes fresh data when cellular is enabled, and clearing
@@ -107,6 +109,13 @@ final class GuestFiles {
             new File(root, "private/var/mobile/Library/SpringBoard/StatusBarOverrides.archive").delete();
         }
         copyCached(c, "assets/hooks-ios/", new File(root, "usr/lib"));
+        // Sileo into the rootless bootstrap it belongs in: idroid-installd registers what is in
+        // /private/var/jb/Applications and swaps the app's giveMeRoot for the privileged client.
+        // Nothing is staged while there is no bootstrap: a tree without var/jb has no apt.
+        if (new File(root, "private/var/jb/usr/bin").isDirectory()) {
+            int sileo = copyCached(c, "assets/sileo/Sileo.app/", new File(root, "private/var/jb/Applications/Sileo.app"));
+            Log.i(TAG, "guest files: Sileo " + sileo + " files");
+        }
         // The HEVC (screen mirroring) and ftvc (mirroring, CarPlay) encoders in H264H7.videoencoder.
         // An iPad takes it for ftvc: ikernel keeps the HEVC encoder to an iPhone.
         int videoEncoders = copyCached(c, "assets/airplay/", new File(root, "System/Library/VideoEncoders"));

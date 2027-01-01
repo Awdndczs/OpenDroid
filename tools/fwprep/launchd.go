@@ -951,7 +951,7 @@ func cellularJob() map[string]any {
 }
 
 // Bump whenever daemonJob, installerJob, locationJob, cellularJob, or the DNS job definition changes.
-const ownJobsStampVersion = "own-v4"
+const ownJobsStampVersion = "own-v5"
 
 func ownJobsStamp(root string, st os.FileInfo) string {
 	_, daemonErr := os.Stat(filepath.Join(root, "usr/libexec/idroid-daemon"))
@@ -1017,9 +1017,10 @@ func ensureOwnJobs(root string) error {
 }
 
 // ownJobs puts iDroid's jobs into a cache's LaunchDaemons. When the unified
-// /usr/libexec/idroid-daemon is staged (iOS, iPadOS, and tvOS), it replaces the
-// four legacy daemons (installd, dns, location, cellular) and takes over
-// com.apple.dnssd.service from mDNSResponder. Says whether anything changed.
+// /usr/libexec/idroid-daemon is staged (iOS, iPadOS, and tvOS), it replaces three
+// legacy daemons (dns, location, cellular), takes com.apple.dnssd.service over from
+// mDNSResponder, and keeps installd only as the package service. Says whether
+// anything changed.
 func ownJobs(root string, lds map[string]any) bool {
 	changed := false
 	mdns, _ := lds[mdnsJobKey].(map[string]any)
@@ -1037,11 +1038,24 @@ func ownJobs(root string, lds map[string]any) bool {
 			lds[daemonJobKey] = want
 			changed = true
 		}
-		for _, legacy := range []string{installerJobKey, dnsJobKey, locationJobKey, cellularJobKey} {
+		for _, legacy := range []string{dnsJobKey, locationJobKey, cellularJobKey} {
 			if lds[legacy] != nil {
 				delete(lds, legacy)
 				changed = true
 			}
+		}
+		// The package service keeps its own daemon: idroid-daemon has the installer's work
+		// but not the root channel Sileo's helper uses (/private/var/idroid/pkgd.sock), which
+		// only this binary serves. It starts next to the unified daemon when staged.
+		if _, pkgErr := os.Stat(filepath.Join(root, "usr/libexec/idroid-installd")); pkgErr == nil {
+			want := installerJob()
+			if !reflect.DeepEqual(lds[installerJobKey], want) {
+				lds[installerJobKey] = want
+				changed = true
+			}
+		} else if lds[installerJobKey] != nil {
+			delete(lds, installerJobKey)
+			changed = true
 		}
 		return changed
 	}
