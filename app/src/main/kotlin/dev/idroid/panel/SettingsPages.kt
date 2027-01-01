@@ -50,6 +50,9 @@ import kotlinx.coroutines.delay
 
 private val panel = "panel"
 
+/** After this long in the daemon's first phase, the panel says what that phase is waiting for. */
+private const val PREPARING_SLOW_MS = 25_000L
+
 private fun prefs(c: Context) = c.getSharedPreferences(panel, Context.MODE_PRIVATE)
 
 private fun toast(c: Context, id: Int) = Toast.makeText(c, id, Toast.LENGTH_LONG).show()
@@ -1341,6 +1344,26 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 if (text == null) return
                 activity?.runOnUiThread { busy = text }
             }
+            // What the daemon says of where it is, in words: the phases and, while the package
+            // comes down, how much of it is here. bootstrap.install answers only once it is done,
+            // which is why the panel used to sit on the first line for the whole download.
+            fun words(status: DaemonClient.BootstrapStatus, waited: Long): String? = when (status.phase ?: "") {
+                "preparing" -> if (waited >= PREPARING_SLOW_MS) {
+                    s(R.string.settings_bootstrap_preparing_slow)
+                } else s(R.string.settings_bootstrap_phase_preparing)
+                "downloading" -> if (status.totalBytes > 0) s(
+                    R.string.settings_bootstrap_phase_downloading_progress,
+                    Setup.bytes(status.downloadedBytes),
+                    Setup.bytes(status.totalBytes),
+                ) else s(R.string.settings_bootstrap_phase_downloading)
+                "extracting" -> s(R.string.settings_bootstrap_phase_extracting)
+                "installing" -> s(R.string.settings_bootstrap_phase_installing)
+                "firmware" -> s(R.string.settings_bootstrap_phase_firmware)
+                "packages" -> s(R.string.settings_bootstrap_phase_packages)
+                "failed" -> status.message?.takeIf { it.isNotEmpty() }
+                    ?: s(R.string.settings_bootstrap_install_failed_title)
+                else -> null
+            }
             Thread({
                 var why: String? = null
                 var done = false
@@ -1358,22 +1381,28 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                         }
                         return@Thread
                     }
-                    client.installBootstrap(layout, false, null) { status ->
-                        val phase = status.phase ?: ""
-                        val text = when (phase) {
-                            "downloading" -> if (status.totalBytes > 0) s(
-                                R.string.settings_bootstrap_phase_downloading_progress,
-                                Setup.bytes(status.downloadedBytes),
-                                Setup.bytes(status.totalBytes),
-                            ) else s(R.string.settings_bootstrap_phase_downloading)
-                            "extracting" -> s(R.string.settings_bootstrap_phase_extracting)
-                            "installing" -> s(R.string.settings_bootstrap_phase_installing)
-                            "firmware" -> s(R.string.settings_bootstrap_phase_firmware)
-                            "packages" -> s(R.string.settings_bootstrap_phase_packages)
-                            "failed" -> status.message?.takeIf { it.isNotEmpty() } ?: s(R.string.settings_bootstrap_install_failed_title)
-                            else -> s(R.string.settings_bootstrap_phase_preparing)
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    fun waited(): Long = android.os.SystemClock.elapsedRealtime() - started
+                    var following = true
+                    val follower = Thread({
+                        while (following) {
+                            try {
+                                show(words(client.bootstrapStatus(DaemonClient.PROBE_TIMEOUT_MS), waited()))
+                            } catch (e: java.io.IOException) {
+                                // The daemon is busy with the install: ask again on the next turn.
+                            }
+                            try {
+                                Thread.sleep(300)
+                            } catch (e: InterruptedException) {
+                                return@Thread
+                            }
                         }
-                        show(text)
+                    }, "irisin-status").apply { isDaemon = true }
+                    follower.start()
+                    try {
+                        client.installBootstrap(layout, false, null) { status -> show(words(status, waited())) }
+                    } finally {
+                        following = false
                     }
                     done = true
                 } catch (e: java.io.IOException) {
