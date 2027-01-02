@@ -58,7 +58,7 @@ internal class GuestQuickActions(private val activity: MainActivity, private val
     }
 
     private fun updateButton() {
-        val show = active && !restarting && dialog == null && prefs.getBoolean(QuickButton.ENABLED, true)
+        val show = active && !restarting && dialog == null && prefs.getBoolean(QuickButton.ENABLED, false)
         if (show && floating == null) {
             floating = QuickButton(activity, prefs, ::show, panel)
                 .also { it.attach(activity.findViewById(android.R.id.content)) }
