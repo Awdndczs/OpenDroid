@@ -1499,7 +1499,7 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                         if (!PackageBootstrap.isInstalled(root)) {
                             val fwprep = java.io.File(context.applicationInfo.nativeLibraryDir, "libfwprep.so")
                             val dir = PackageDownload.dir(home)
-                            if (BootstrapAssets.stage(context, dir)) {
+                            if (BootstrapAssets.stage(context, dir) == null) {
                                 PackageBootstrap.installOrRefresh(
                                     PackageBootstrap.archive(fwprep, dir), root, true,
                                 )
@@ -1555,9 +1555,7 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                     // fwprep tar and PackageBootstrap step the download used to end in.
                     val fwprep = java.io.File(context.applicationInfo.nativeLibraryDir, "libfwprep.so")
                     val dir = PackageDownload.dir(home)
-                    if (!BootstrapAssets.stage(context, dir)) {
-                        throw java.io.IOException("cannot write what the app carries into " + dir)
-                    }
+                    BootstrapAssets.stage(context, dir)?.let { throw java.io.IOException(it) }
                     PackageBootstrap.installOrRefresh(PackageBootstrap.archive(fwprep, dir), root, true)
                 } catch (e: Exception) {
                     why = e.message ?: e.toString()

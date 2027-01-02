@@ -61,7 +61,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
  */
 @Composable
 internal fun GlassMenu(pick: Pick, anchor: Rect?, onDismiss: () -> Unit) {
-    var chosen by remember(pick) { mutableStateOf(pick.selected) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val scale = animateFloatAsState(
@@ -99,7 +98,10 @@ internal fun GlassMenu(pick: Pick, anchor: Rect?, onDismiss: () -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { chosen = index }
+                            .clickable {
+                                onDismiss()
+                                pick.onPick(index)
+                            }
                             .padding(horizontal = 8.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -110,7 +112,7 @@ internal fun GlassMenu(pick: Pick, anchor: Rect?, onDismiss: () -> Unit) {
                             color = if (index == pick.danger) MiuixTheme.colorScheme.error
                             else MiuixTheme.colorScheme.onSurface,
                         )
-                        if (index == chosen) Text(
+                        if (index == pick.selected) Text(
                             "✓",
                             style = MiuixTheme.textStyles.body1,
                             color = MiuixTheme.colorScheme.primary,
@@ -118,11 +120,9 @@ internal fun GlassMenu(pick: Pick, anchor: Rect?, onDismiss: () -> Unit) {
                     }
                 }
             }
+            // One way out, across the card: a choice is taken by the tap that makes it.
             AlertButtons(
-                listOf(
-                    GlassDialogButton(appContext.getString(android.R.string.cancel), 0, Runnable { }),
-                    GlassDialogButton(appContext.getString(android.R.string.ok), 1, Runnable { pick.onPick(chosen) }),
-                ),
+                listOf(GlassDialogButton(appContext.getString(android.R.string.cancel), 0, Runnable { })),
             ) { onDismiss() }
         }
     }

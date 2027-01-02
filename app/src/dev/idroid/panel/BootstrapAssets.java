@@ -35,44 +35,36 @@ final class BootstrapAssets {
 
     /**
      * Copies what the APK carries into {@code dir}, replacing anything there: the two files and
-     * the marker that says they are whole. Returns false when they could not be written.
+     * the marker that says they are whole. Returns null when they are all in place, or what went
+     * wrong — a disk that is full says so, and the panel shows it rather than "cannot write".
      */
-    static boolean stage(Context c, File dir) {
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            Log.w(TAG, "cannot create " + dir);
-            return false;
+    static String stage(Context c, File dir) {
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            return "cannot create " + dir;
         }
         byte[] buf = new byte[65536];
         for (String name : FILES) {
             File to = new File(dir, name);
             File part = new File(dir, name + ".part");
             try (InputStream in = c.getAssets().open(PREFIX + name);
-                 OutputStream out = Files.newOutputStream(
-                         part.toPath(),
-                         java.nio.file.StandardOpenOption.CREATE,
-                         java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
-                         java.nio.file.StandardOpenOption.WRITE)) {
+                 OutputStream out = new java.io.FileOutputStream(part)) {
                 for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
             } catch (IOException e) {
                 Log.w(TAG, "cannot stage " + name, e);
-                return false;
+                return name + ": " + e.getMessage();
             }
+            if (!to.delete() && to.exists()) return "cannot replace " + name;
+            if (!part.renameTo(to)) return "cannot put " + name + " in place";
+        }
+        File ready = new File(dir, "ready");
+        if (!ready.exists()) {
             try {
-                Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (!ready.createNewFile()) return "cannot mark the downloads ready";
             } catch (IOException e) {
-                Log.w(TAG, "cannot put " + name + " in place", e);
-                return false;
+                return "cannot mark the downloads ready: " + e.getMessage();
             }
         }
-        try {
-            if (!new File(dir, "ready").createNewFile()) {
-                Log.i(TAG, "the bootstrap downloads were already marked ready");
-            }
-        } catch (IOException e) {
-            Log.w(TAG, "cannot mark the bootstrap downloads", e);
-            return false;
-        }
-        return true;
+        return null;
     }
 
     /** Whether the app carries them at all — a build without the assets makes no claim to. */
