@@ -111,6 +111,10 @@
     <string name="firmware_cancel_confirm">删除</string>
     <string name="firmware_error">下载失败：%1$s</string>
     <string name="firmware_no_space">可用存储不足</string>
+    <string name="start_permissions_title">先要几个权限</string>
+    <string name="start_permissions_body">这些权限都是跑系统时当场要用的，所以在欢迎页一次问完——不会等系统跑到一半，再压在客体的画面上。\n\n· 定位——客体的 Wi-Fi 名字和附近网络，安卓不给 SSID 除非有精确定位。\n· 通知——下载和解包的进度。\n· 本地网络、附近的 Wi-Fi 设备——客体自己连网、看到邻居。\n· 蓝牙——配对的键盘和耳机。\n· 相机、麦克风——客体的相机和通话。\n· 电话状态——客体的信号和运营商。\n\n不给也不影响打开系统，之后可以在安卓设置里补上。</string>
+    <string name="start_permissions_allow">全部允许</string>
+    <string name="start_permissions_later">以后再说</string>
     <string name="firmware_downloaded">固件已下载并校验。</string>
     <string name="install_body">接下来在这台设备上解包并准备固件，需要几分钟。</string>
     <string name="install_leave">可以离开 App，进度显示在通知里。最好接上充电器。</string>

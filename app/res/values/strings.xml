@@ -6,7 +6,7 @@
     <string name="status_failed">iOS did not start</string>
     <string name="status_stopped">iOS stopped</string>
     <string name="status_failed_detail">Its log is files/ikernel.log</string>
-    <string name="status_failed_phantom">Likely stopped by Android\'s 32 child-process limit. Lift it in Developer options or with ADB.</string>
+    <string name="status_failed_phantom">Likely stopped by Android’s 32 child-process limit. Lift it in Developer options or with ADB.</string>
 
     <!-- The first-run guide (SetupActivity). -->
     <string name="next">Next</string>
@@ -14,7 +14,7 @@
     <string name="retry">Check again</string>
 
     <string name="welcome_title">Welcome to OpenDroid</string>
-    <string name="welcome_note">The firmware comes from Apple\'s servers and is downloaded once. It is Apple\'s software: by downloading it you agree to Apple\'s license.</string>
+    <string name="welcome_note">The firmware comes from Apple’s servers and is downloaded once. It is Apple’s software: by downloading it you agree to Apple’s license.</string>
     <string name="welcome_start">Start</string>
     <string name="welcome_choose">Choose the system to run. The others can be added later.</string>
     <string name="welcome_more">More systems</string>
@@ -22,7 +22,7 @@
     <string name="welcome_installed">installed</string>
 
     <string name="device_title">Checking this device</string>
-    <string name="device_body">iOS runs directly on this device\'s processor and GPU.</string>
+    <string name="device_body">iOS runs directly on this device’s processor and GPU.</string>
     <string name="device_cpu">Processor</string>
     <string name="device_cpu_ok">Has the instructions iOS uses</string>
     <string name="device_cpu_emulated">Without %1$s: done in software. iOS may start more slowly.</string>
@@ -60,7 +60,7 @@
     <string name="gpu_copy">Copy the details</string>
 
     <string name="background_title">Keep iOS running</string>
-    <string name="background_body">iOS runs hundreds of processes. Android stops an app\'s beyond 32, unless that limit is lifted.</string>
+    <string name="background_body">iOS runs hundreds of processes. Android stops an app’s beyond 32, unless that limit is lifted.</string>
     <string name="phantom_item">Child process limit</string>
     <string name="phantom_off">Lifted</string>
     <string name="phantom_adb_confirmed">Lifted with ADB (as you said)</string>
@@ -89,12 +89,12 @@
     <string name="battery_warn_title">Battery optimization may cause lag</string>
     <string name="battery_warn_body">Battery optimization is still on for OpenDroid. Android may throttle performance, cause severe stuttering when you switch back, freeze or restart iOS (losing open apps), or interrupt firmware downloads.</string>
     <string name="battery_skip_confirm">Continue anyway</string>
-    <string name="battery_dont_ask">Don\'t remind me</string>
+    <string name="battery_dont_ask">Don’t remind me</string>
     <string name="battery_settings_banner_detail">Tap to turn off battery optimization to avoid stuttering, slow resumes, or unexpected iOS restarts.</string>
-    <string name="vendor_hint">On some phones (Xiaomi, Huawei, OPPO, vivo…) also allow OpenDroid to auto-start and to run in the background in the system\'s app settings.</string>
+    <string name="vendor_hint">On some phones (Xiaomi, Huawei, OPPO, vivo…) also allow OpenDroid to auto-start and to run in the background in the system’s app settings.</string>
 
     <string name="firmware_title">iOS firmware</string>
-    <string name="firmware_body">%5$s %1$s (%2$s) for %3$s, from Apple\'s servers: %4$s to download, only the parts OpenDroid uses.</string>
+    <string name="firmware_body">%5$s %1$s (%2$s) for %3$s, from Apple’s servers: %4$s to download, only the parts OpenDroid uses.</string>
     <string name="firmware_metered">This is a metered connection (mobile data?). The download is %1$s.</string>
     <string name="firmware_download">Download</string>
     <string name="firmware_pause">Pause</string>
@@ -111,6 +111,10 @@
     <string name="firmware_cancel_confirm">Delete</string>
     <string name="firmware_error">The download failed: %1$s</string>
     <string name="firmware_no_space">Not enough free storage</string>
+    <string name="start_permissions_title">A few permissions first</string>
+    <string name="start_permissions_body">They are all used while a system runs, so they are asked here once, on the page that has nothing to cover — not halfway through a boot, over the system’s own screen.\n\n• Location — the guest’s Wi-Fi name and the networks around it: Android gives no SSID without fine location.\n• Notifications — the download’s and the unpack’s progress.\n• Local network, nearby Wi-Fi devices — the guest joining a network and seeing its neighbours.\n• Bluetooth — a paired keyboard or headset.\n• Camera, microphone — the guest’s camera and calls.\n• Phone state — the guest’s signal and carrier.\n\nRefusing them does not keep a system from opening: they can be granted later in Android’s settings.</string>
+    <string name="start_permissions_allow">Allow all</string>
+    <string name="start_permissions_later">Not now</string>
     <string name="firmware_downloaded">The firmware is downloaded and checked.</string>
     <string name="install_body">Now it is unpacked and prepared on this device: a few minutes.</string>
     <string name="install_leave">You can leave the app: the progress is in a notification. Better plugged in.</string>
@@ -140,7 +144,7 @@
     <string name="first_boot_body">It takes <b>about a minute</b>. Later starts are faster.</string>
     <string name="first_boot_keep_open">Keep OpenDroid open. Do not swipe it away from the recent apps.</string>
     <string name="first_boot_power">Better plugged in: the processor works hard.</string>
-    <string name="first_boot_back">A swipe from the left edge is iOS\'s back. The volume keys are the iPhone\'s.</string>
+    <string name="first_boot_back">A swipe from the left edge is iOS’s back. The volume keys are the iPhone’s.</string>
     <string name="first_boot_body_mac">It takes <b>about a minute</b>. Later starts are faster.</string>
     <string name="first_boot_mac_login">Sign in as <b>darwin</b> with the password <b>darwin</b>.</string>
     <string name="first_boot_mac_touch">Touch works on the screen directly. Pull down the small tab at the top for the Mac bar, where you can change to <b>Trackpad</b> mode.</string>
@@ -239,8 +243,8 @@
     <string name="settings_device_switch_detail">%1$s is powered off; what is on it stays. A device without firmware yet downloads its own first.</string>
     <string name="settings_nav_bar">Android navigation bar</string>
     <string name="settings_nav_bar_on">Kept shown below the screen, so a swipe up from the bottom edge always reaches iOS</string>
-    <string name="settings_status_room">Room for Android\'s status bar swipe</string>
-    <string name="settings_bottom_room">Room for Android\'s bottom gesture</string>
+    <string name="settings_status_room">Room for Android’s status bar swipe</string>
+    <string name="settings_bottom_room">Room for Android’s bottom gesture</string>
     <string name="settings_right_edge_home">Right-edge back gesture goes Home</string>
     <string name="settings_pin_screen">Pin screen to block Android gestures</string>
     <string name="location_access">Android location permission</string>
@@ -273,7 +277,7 @@
     <string name="settings_device_busy">A firmware is being downloaded or installed. Pause it or let it finish first.</string>
     <string name="settings_delete_system">Delete a system</string>
     <string name="settings_delete_system_choose">Delete which system?</string>
-    <string name="settings_delete_system_confirm">Delete %2$s\'s %1$s?</string>
+    <string name="settings_delete_system_confirm">Delete %2$s’s %1$s?</string>
     <string name="settings_delete_system_confirm_detail">Its apps and data are deleted with it. To use %1$s again, its firmware is downloaded and prepared again.</string>
     <string name="settings_delete_system_running">%1$s is powered off first.</string>
     <string name="settings_delete_system_delete">Delete</string>
@@ -338,12 +342,12 @@
     <string name="logs_collecting">Collecting the logs…</string>
     <string name="logs_failed">Could not collect the logs: %1$s</string>
     <string name="settings_licenses">Licenses</string>
-    <string name="about_body">OpenDroid runs the system of an iPhone, iOS, inside an Android app, directly on this device\'s processor.</string>
+    <string name="about_body">OpenDroid runs the system of an iPhone, iOS, inside an Android app, directly on this device’s processor.</string>
     <string name="about_site">Website</string>
     <string name="about_source">Source code</string>
     <string name="about_releases">All releases</string>
-    <string name="about_firmware">The iOS firmware is Apple\'s software, downloaded from Apple\'s servers and used under Apple\'s license; OpenDroid contains none of it. OpenDroid is not affiliated with Apple or Google.</string>
-    <string name="about_trademark">The name OpenDroid and its picture are this build\'s: the license of the code grants no rights to them (TRADEMARKS.md in the source).</string>
+    <string name="about_firmware">The iOS firmware is Apple’s software, downloaded from Apple’s servers and used under Apple’s license; OpenDroid contains none of it. OpenDroid is not affiliated with Apple or Google.</string>
+    <string name="about_trademark">The name OpenDroid and its picture are this build’s: the license of the code grants no rights to them (TRADEMARKS.md in the source).</string>
     <string name="about_friends">Related projects</string>
     <string name="about_pocketnt">Run Windows programs on Android</string>
     <string name="licenses_body">OpenDroid is free software, built on OpenDroid: you can pass it on and change it under the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.</string>

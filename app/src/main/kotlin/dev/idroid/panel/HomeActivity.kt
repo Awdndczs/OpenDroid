@@ -174,11 +174,10 @@ class HomeActivity : ComponentActivity() {
         CrashGuard.install(applicationContext)
         // 欢迎页先要权限：一进门就把跑系统要用的清单一次问完（定位、通知、本地网络、蓝牙、
         // 相机、麦克风、电话状态），等系统画面出来了再问，对话框就盖在客体脸上了。
+        // 但系统的对话框不先压上来：先摆一张卡片说明白每一项是干什么用的，点了才问。
         // 只问第一回：拒了就是用户答过了，之后靠设置里的权限行补，不再每次启动弹。
-        // 真正要的时机在 onResume（窗口挂好了），所以欢迎页一出来就压在上面的是这套对话框。
         if (!StartPermissions.asked(this)) {
-            StartPermissions.markAsked(this)
-            askStartPermissions = true
+            permissionsNotePending = true
         } else if (!atWelcome()) {
             // 老用户补定位：Wi-Fi 名字和邻居列表要它。
             askForNearbyWifi()
@@ -209,6 +208,13 @@ class HomeActivity : ComponentActivity() {
             }
             val dark = isDark(this)
             val controller = remember { ThemeController(if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light) }
+            // 说明页先上，系统的权限清单等它被点过再要：两张卡片不叠在一起，用户先知道为什么。
+            LaunchedEffect(Unit) {
+                if (permissionsNotePending) {
+                    permissionsNotePending = false
+                    glassDialog.value = startPermissionsDialog()
+                }
+            }
             MiuixTheme(controller = controller) {
                 Home(tick.intValue, jump.intValue) {
                     glassDialog.value?.let { model -> GlassDialogOverlay(model) { glassDialog.value = null } }
@@ -225,16 +231,36 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** 首次运行的那一次权限清单，等 onResume 再要：还没挂上窗口就要，有的系统不给弹。 */
-    private var askStartPermissions = false
+    /** 第一次进门要摆的那张说明卡片：先讲清楚，再让系统的清单压上来。 */
+    private var permissionsNotePending = false
+
+    /**
+     * 为什么要这些权限：每一项都是跑系统时当场要用的，摆在欢迎页上一次问完，就不会在客体的
+     * 画面上盖一层系统对话框。点“全部允许”才发请求，点“以后再说”就是答过了。
+     */
+    private fun startPermissionsDialog(): GlassDialogModel {
+        val model = GlassDialogModel()
+        model.title = getString(R.string.start_permissions_title)
+        model.message = getString(R.string.start_permissions_body)
+        model.onCancel = Runnable { StartPermissions.markAsked(this) }
+        model.buttons.add(
+            GlassDialogButton(getString(R.string.start_permissions_allow), 1, Runnable {
+                StartPermissions.markAsked(this)
+                // 卡片已经画出来了，窗口是挂好的，这时要不会被系统吞掉。
+                StartPermissions.ask(this)
+            })
+        )
+        model.buttons.add(
+            GlassDialogButton(getString(R.string.start_permissions_later), 0, Runnable {
+                StartPermissions.markAsked(this)
+            })
+        )
+        return model
+    }
 
     override fun onResume() {
         super.onResume()
         tick.intValue++   // a system may have been installed, or removed, while we were away
-        if (askStartPermissions) {
-            askStartPermissions = false
-            StartPermissions.ask(this)
-        }
     }
 
     /** Whether this launch opens on the welcome page: nothing installed, and it was never seen. */
