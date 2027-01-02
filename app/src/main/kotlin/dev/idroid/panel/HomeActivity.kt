@@ -916,6 +916,13 @@ private fun readWait(context: Context, metered: Boolean): Wait {
             else -> Unit
         }
         else -> when {
+            // An install that failed is what the page has to say: "downloaded" would show the
+            // press as if nothing had happened, and the reason is the only way out of it.
+            build.phase == FirmwareInstall.Phase.FAILED -> {
+                detail = build.error ?: context.getString(R.string.install_failed, "")
+                tone = 2
+                failed = true
+            }
             FirmwareDownload.downloaded(context) -> detail = context.getString(R.string.firmware_downloaded)
             status.phase == FirmwareDownload.Phase.PAUSED -> detail = context.getString(R.string.firmware_paused)
             status.phase == FirmwareDownload.Phase.FAILED -> {
@@ -976,7 +983,11 @@ private fun DownloadPage(
                     opened = true
                     onOpen()
                 }
-            } else if (w.downloaded && !w.installing && !unpacking) {
+            } else if (w.installing || w.failed) {
+                // The install has started (or has already said why it cannot): one press at a time,
+                // and a press that changed nothing is not counted as one.
+                unpacking = false
+            } else if (w.downloaded && !unpacking) {
                 unpacking = true
                 DownloadService.start(context, false)
             }
@@ -1007,8 +1018,10 @@ private fun DownloadPage(
         },
         onPause = { DownloadService.pause(context) },
         onUnpack = {
+            // The press asks for the unpack; the service says when it is one (RUNNING is its to
+            // set). Claiming it here left a page that said "unpacking" with nothing running.
+            unpacking = true
             DownloadService.start(context, false)
-            FirmwareInstall.status.phase = FirmwareInstall.Phase.RUNNING
         },
         onBack = onBack,
     )

@@ -135,6 +135,20 @@ func firmwareByRule(dir string) (firmwareSet, error) {
 	return fw, nil
 }
 
+// present reports whether the directory holds every member the table names: a firmware
+// downloaded for another build has the same device tree and other image names.
+func (f firmwareSet) present(dir string) bool {
+	for _, name := range []string{f.deviceTree, f.systemImage, f.cryptexImage, f.appCryptexImage, f.ota} {
+		if name == "" {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
 // members are what install reads of the firmware's IPSW, the device tree first; the
 // large AEA images are read in place, so they must be stored, not compressed.
 func (f firmwareSet) members() []ipswMember {
@@ -264,6 +278,13 @@ func install(args []string) error {
 		key += "@" + *version
 	}
 	fw, ok := firmwares[key]
+	// A table is the names of one build. The downloaded members say which build they are:
+	// when the table names files the directory does not have, the archive's own names win,
+	// rather than an install that stops on a member of another version.
+	if ok && !*local && !fw.present(*firmware) {
+		fmt.Fprintf(os.Stderr, "fwprep: %s's table names members not in %s; reading the archive's names\n", key, *firmware)
+		ok = false
+	}
 	if !ok {
 		// A device this build has no table for (a phone the app's picker chose): the
 		// downloaded members in the directory say which images they are, by the same rule

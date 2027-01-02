@@ -38,6 +38,7 @@ public final class DownloadService extends Service {
     private static volatile FirmwareInstall installing;
     private static volatile boolean localRun;
     private static volatile boolean cancelled;
+    private static volatile boolean installQueued;  // a press for the unpack, held while the download runs
     private static boolean cleaning;  // main thread
     // A request sent from the guide, before onStartCommand has been dispatched.
     private static long cleanupRequestedUntil;
@@ -119,7 +120,14 @@ public final class DownloadService extends Service {
             // service, so best with iDroid open.
             Log.w("iDroid", "firmware download: not let into the foreground", e);
         }
-        if (running != null) return START_NOT_STICKY;
+        if (running != null) {
+            // A press made while the download's own run is still unwinding: the request is kept,
+            // and finishRun starts it, rather than a press that comes to nothing.
+            if (!cleanup && local == null && FirmwareDownload.downloaded(this)) installQueued = true;
+            return START_NOT_STICKY;
+        }
+        // What this run is for, so a queued install does not run a second time.
+        installQueued = false;
         final FirmwareDownload d = new FirmwareDownload(this,
                 intent != null && intent.getBooleanExtra(ANY_NETWORK, false));
         running = d;
@@ -178,6 +186,10 @@ public final class DownloadService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(NOTIFICATION);
         stopSelf();
+        if (installQueued && !cancelled) {
+            installQueued = false;
+            main.post(() -> start(this, false));
+        }
     }
 
     // Android 15+ limits background dataSync time. End the service promptly;
