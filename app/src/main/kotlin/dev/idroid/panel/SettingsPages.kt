@@ -1363,7 +1363,6 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         // The two downloads under Irisin are this phone's own: the guest on the SE3 could not
         // reach GitHub at all (NSURLErrorDomain -1001), so they are fetched here and written
         // into the system instead of being fetched from inside it.
-        val bootstrapThere = java.io.File(root, "private/var/jb/usr/bin").isDirectory()
         var sileoThere by remember {
             mutableStateOf(java.io.File(root, "private/var/jb/Applications/Sileo.app").isDirectory())
         }
@@ -1485,15 +1484,10 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 summary = when {
                     sileoBusy -> s(R.string.settings_sileo_working)
                     sileoThere -> s(R.string.settings_sileo_there)
-                    !bootstrapThere -> s(R.string.settings_sileo_need_bootstrap)
                     else -> s(R.string.settings_sileo_detail)
                 },
             ) {
                 if (sileoBusy) return@SettingRow
-                if (!bootstrapThere) {
-                    toast(context, R.string.settings_sileo_need_bootstrap)
-                    return@SettingRow
-                }
                 sileoBusy = true
                 val activity = context as? Activity
                 Thread({

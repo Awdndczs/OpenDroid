@@ -110,13 +110,12 @@ final class GuestFiles {
             new File(root, "private/var/mobile/Library/SpringBoard/StatusBarOverrides.archive").delete();
         }
         copyCached(c, "assets/hooks-ios/", new File(root, "usr/lib"));
-        // Sileo into the rootless bootstrap it belongs in: idroid-installd registers what is in
-        // /private/var/jb/Applications and swaps the app's giveMeRoot for the privileged client.
-        // Nothing is staged while there is no bootstrap: a tree without var/jb has no apt.
-        if (new File(root, "private/var/jb/usr/bin").isDirectory()) {
-            int sileo = copyCached(c, "assets/sileo/Sileo.app/", new File(root, "private/var/jb/Applications/Sileo.app"));
-            Log.i(TAG, "guest files: Sileo " + sileo + " files");
-        }
+        // Sileo is the app's own, not the bootstrap's: idroid-installd registers whatever is in
+        // private/var/jb/Applications and swaps the app's giveMeRoot for the privileged client,
+        // and --packages is on for every non-safe iPhone boot, so the icon shows up whether or
+        // not Procursus and Irisin were ever installed.
+        int sileo = installSileo(c, root);
+        Log.i(TAG, "guest files: Sileo " + sileo + " files");
         // The HEVC (screen mirroring) and ftvc (mirroring, CarPlay) encoders in H264H7.videoencoder.
         // An iPad takes it for ftvc: ikernel keeps the HEVC encoder to an iPhone.
         int videoEncoders = copyCached(c, "assets/airplay/", new File(root, "System/Library/VideoEncoders"));
@@ -757,11 +756,11 @@ final class GuestFiles {
     }
 
     /**
-     * The Sileo this build carries, into the rootless bootstrap the system has: -1 when there
-     * is no bootstrap yet, the count of copied files otherwise.
+     * The Sileo this build carries, into private/var/jb/Applications, which idroid-installd
+     * registers with LaunchServices. It is staged whether or not there is a bootstrap: the app
+     * is ours to give, and a tree without var/jb/usr/bin is still a tree installd reads.
      */
     static int installSileo(Context c, File root) {
-        if (!new File(root, "private/var/jb/usr/bin").isDirectory()) return -1;
         return copyCached(c, "assets/sileo/Sileo.app/",
                 new File(root, "private/var/jb/Applications/Sileo.app"));
     }

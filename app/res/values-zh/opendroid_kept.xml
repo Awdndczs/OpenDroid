@@ -77,7 +77,7 @@
     <string name="settings_packages_enable">启用</string>
     <string name="settings_packages_warning">仅供学习。Irisin 默认关闭。Irisin 和 Procursus 引导环境不属于 OpenDroid：启用时会从各自项目（github.com/Lakr233 与 apt.procurs.us）下载（约 26 MB），它们按各自的许可证提供，并在下次启动时安装。再次启用会沿用现有环境，不会恢复已卸载的软件包。软件包能运行脚本并修改虚拟设备中的文件，请只安装可信的软件包。\n\n插件注入需单独开启开关并安装注入器。关闭 Irisin 后，已安装的软件包和图标仍会保留。</string>
     <string name="settings_sileo">Sileo</string>
-    <string name="settings_sileo_detail">把这个版本里带的 Sileo 放进客体的 /private/var/jb/Applications，客体不必再联网</string>
+    <string name="settings_sileo_detail">把这个版本里带的 Sileo 放进客体的 /private/var/jb/Applications；不用等 Irisin，重开系统后桌面上就有图标</string>
     <string name="settings_sileo_done">Sileo 已经放进客体</string>
     <string name="settings_sileo_failed">Sileo 没能放进客体</string>
     <string name="settings_sileo_need_bootstrap">先装 Irisin 引导环境</string>
