@@ -185,7 +185,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** Android caps system back-gesture exclusion to 200 dp vertically per edge. */
     private static final float GESTURE_EXCLUSION_HEIGHT_DP = 200f;
     private static final float GESTURE_EXCLUSION_WIDTH_DP = 48f;
-    private static final long SPLASH_AFTER_MS = 300, SPLASH_FADE_MS = 500;
+    private static final long SPLASH_AFTER_MS = 300, SPLASH_FADE_MS = 900;
+    /** Its story is told in BootAnimation.INTRO seconds, and it is left standing a moment after. */
+    private static final long SPLASH_HOLD_MS = (long) (BootAnimation.INTRO * 1000) + 1500;
     /** How wide the robot is, of the panel. */
     private static final float SPLASH_WIDTH = 0.22f;
     /** How long iOS may take to say it is ready, once there (the first boot of a Data volume takes minutes). */
@@ -370,6 +372,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private long rateAt, rateFrames, fastSince;  // guarded by lock; the rate that says iOS draws its own screen
     private boolean springBoardSaid;   // guarded by lock; the boot log named SpringBoard
     private long springBoardAt, springBoardOffset;
+    private long springBoardSeenAt;    // guarded by lock; when the log first named SpringBoard
     private String springBoardCarry = "";
     private boolean framesSaid;        // guarded by lock; said the frames ended the animation
     private final Runnable orientationResync = () -> {
@@ -1831,10 +1834,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             long now = SystemClock.uptimeMillis();
             boolean up = up(now);
             moving = (surfaceReady || externalHolder != null) && (splashStart == 0 ? !up && !bootShown
-                    : splashFade != 0 || up || now - splashStart < (long) (BootAnimation.INTRO * 1000)
+                    : splashFade != 0 || up || now - splashStart < SPLASH_HOLD_MS
                     // The cover is up and nothing has said the guest is there yet: keep the clock
                     // running, or a still logo (no new frames) would leave it judged no more.
-                    || now - splashStart >= (long) (BootAnimation.INTRO * 1000));
+                    || now - splashStart >= SPLASH_HOLD_MS);
         }
         if (moving && !ticking) {
             ticking = true;
@@ -1856,7 +1859,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             splashFade = 0;
             if (!bootShown && splashStart == 0 && now - downSince >= SPLASH_AFTER_MS) splashStart = now;
         } else if (splashStart != 0) {
-            if (splashFade == 0 && homeShown(now) && now - splashStart >= (long) (BootAnimation.INTRO * 1000))
+            if (splashFade == 0 && homeShown(now) && now - splashStart >= SPLASH_HOLD_MS)
                 splashFade = now;
             if (splashFade != 0 && now - splashFade >= SPLASH_FADE_MS) {
                 splashStart = splashFade = 0;
@@ -1875,7 +1878,18 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** The Apple logo is gone from iOS's screen, the Home Screen there (class comment). Holds lock. */
     private boolean homeShown(long now) {
-        if (!ready) return true;  // up without a word (READY_AT_LATEST_MS): no telling
+        if (!ready) {
+            // Nothing has said the Home Screen is there. What the panel would uncover is iOS's
+            // own boot screen — and iOS takes that away the moment SpringBoard comes up, a
+            // moment before it has drawn anything — so uncovering on the first sign of life
+            // shows the Apple logo for an instant and black after it. Hence the boot log naming
+            // SpringBoard holds the animation for a moment longer; frames that look like a
+            // running system hold it longer still; a boot that says nothing at all is taken at
+            // its word only after a while.
+            if (springBoardUp(now)) return now - springBoardSeenAt >= SPRINGBOARD_SETTLE_MS;
+            return now - connectedAt >= READY_UNSAID_MS
+                    || (framesUp(now) && now - fastSince >= NO_WORD_SETTLE_MS);
+        }
         long frames = DisplayLink.frames() + linkFrames;
         if (frames != framesSeen) {
             framesSeen = frames;
@@ -1962,6 +1976,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             String text = springBoardCarry + new String(buf, 0, n, StandardCharsets.UTF_8);
             if (text.contains("SpringBoard.app/SpringBoard")) {
                 springBoardSaid = true;
+                if (springBoardSeenAt == 0) springBoardSeenAt = now;
                 android.util.Log.i("iDroidPanel", "the panel: SpringBoard started, so iOS is up (no marker needed)");
             } else {
                 springBoardCarry = text.length() > 64 ? text.substring(text.length() - 64) : text;
@@ -1971,6 +1986,13 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         return springBoardSaid;
     }
+
+    /** After its boot log named SpringBoard: how long the animation holds while the Home Screen is drawn. */
+    private static final long SPRINGBOARD_SETTLE_MS = 3000;
+    /** Frames that look like a running system, held this long, stand in for a word that never came. */
+    private static final long NO_WORD_SETTLE_MS = 6000;
+    /** A boot whose marker and log both say nothing is not held under the animation for ever. */
+    private static final long READY_UNSAID_MS = 30_000;
 
     /** Frames a second that a running system holds and a boot logo does not. */
     private static final int UP_FPS = 8;

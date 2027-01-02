@@ -36,6 +36,8 @@ final class HomeKey extends View {
     private static final long MIN_PRESS_MS = 70;
     /** Held this long, the phone answers with Siri (its own press-and-hold). */
     private static final long LONG_PRESS_MS = 550;
+    /** Two presses this close are a double click: the App Switcher, which iOS opens on the swipe. */
+    private static final long DOUBLE_TAP_MS = 320;
 
     private final Supplier<PanelLink> link;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -47,6 +49,8 @@ final class HomeKey extends View {
     private boolean held;
     private boolean downSent;
     private long downAt;
+    private long lastDownAt;   // the press before this one: two this close are a double click
+    private boolean swallowed; // this press was the second of a double click, and is not sent
 
     private HomeKey(Context context, Supplier<PanelLink> link) {
         super(context);
@@ -120,11 +124,26 @@ final class HomeKey extends View {
     public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                long at = SystemClock.uptimeMillis();
+                // The second of two quick presses is not a press at all: iOS opens its switcher
+                // on the swipe up from the bottom edge, and sends the app home on a press — so
+                // a press here would put the phone back on the Home Screen and then open the
+                // switcher behind it, which is the flicker this button is meant not to have.
+                if (lastDownAt != 0 && at - lastDownAt <= DOUBLE_TAP_MS) {
+                    lastDownAt = 0;
+                    swallowed = true;
+                    held = true;
+                    invalidate();
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    openSwitcher();
+                    return true;
+                }
+                lastDownAt = at;
                 // A release still queued from a tap that was too short goes first, so the phone
                 // never sees two presses without a release between them.
                 if (downSent) sendUp();
                 held = true;
-                downAt = SystemClock.uptimeMillis();
+                downAt = at;
                 sendDown();
                 handler.postDelayed(siriHint, LONG_PRESS_MS);
                 invalidate();
@@ -132,12 +151,18 @@ final class HomeKey extends View {
             case MotionEvent.ACTION_CANCEL:
                 held = false;
                 handler.removeCallbacks(siriHint);
+                swallowed = false;
                 releaseNow();
                 invalidate();
                 return true;
             case MotionEvent.ACTION_UP:
                 held = false;
                 handler.removeCallbacks(siriHint);
+                if (swallowed) {
+                    swallowed = false;
+                    invalidate();
+                    return true;
+                }
                 long press = SystemClock.uptimeMillis() - downAt;
                 invalidate();
                 if (press >= LONG_PRESS_MS) {
@@ -168,6 +193,30 @@ final class HomeKey extends View {
         handler.removeCallbacksAndMessages(null);
         if (downSent) sendUp();
         super.onDetachedFromWindow();
+    }
+
+    /**
+     * The App Switcher's own gesture: a finger from the bottom edge, up past a third of the
+     * screen, held there a moment and let go. This is what the phone opens its switcher on;
+     * nothing here sends a press it did not come by.
+     */
+    private void openSwitcher() {
+        final float x = 0.5f, from = 0.998f, to = 0.60f;
+        final int steps = 8;
+        PanelLink first = link.get();
+        if (first == null) return;
+        first.touch(0, 0, PanelLink.DOWN, x, from, false);
+        for (int i = 1; i <= steps; i++) {
+            final float y = from + (to - from) * i / steps;
+            handler.postDelayed(() -> {
+                PanelLink l = link.get();
+                if (l != null) l.touch(0, 0, PanelLink.MOVE, x, y, false);
+            }, i * 35L);
+        }
+        handler.postDelayed(() -> {
+            PanelLink l = link.get();
+            if (l != null) l.touch(0, 0, PanelLink.UP, x, to, false);
+        }, steps * 35L + 450);
     }
 
     /** The finger has stayed past the phone's hold: a click of the motor, as the button does. */
