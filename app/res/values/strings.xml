@@ -284,6 +284,11 @@
     <string name="settings_shutdown_all_confirm">Shut down all instances?</string>
     <string name="settings_shutdown_all_confirm_detail">Every running OpenDroid system stops and the app closes. Installed apps and data stay.</string>
     <string name="settings_shutdown_all_action">Shut down</string>
+    <!-- One device's own settings: the page closes that device, not the app. -->
+    <string name="settings_shutdown_one">Shut this device down</string>
+    <string name="settings_shutdown_one_detail">Ends this system and the apps in it; the other devices stay as they are.</string>
+    <string name="settings_shutdown_one_confirm">Shut this device down?</string>
+    <string name="settings_shutdown_one_confirm_detail">This system stops and this page closes. Installed apps and data stay.</string>
     <string name="settings_mac_touch">macOS touch input</string>
     <string name="settings_mac_touchscreen">Native touchscreen</string>
     <string name="settings_mac_trackpad">Trackpad</string>

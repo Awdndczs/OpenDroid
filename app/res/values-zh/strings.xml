@@ -283,6 +283,10 @@
     <string name="settings_shutdown_all_confirm">关闭所有实例？</string>
     <string name="settings_shutdown_all_confirm_detail">所有正在运行的 OpenDroid 系统都将停止，应用也会关闭。已安装的应用和数据会保留。</string>
     <string name="settings_shutdown_all_action">关闭</string>
+    <string name="settings_shutdown_one">关闭此设备</string>
+    <string name="settings_shutdown_one_detail">结束这个系统和它里面的 App，其他设备不动。</string>
+    <string name="settings_shutdown_one_confirm">关闭此设备？</string>
+    <string name="settings_shutdown_one_confirm_detail">这个系统会停止，这一页也会关掉。已安装的 App 和数据会保留。</string>
     <string name="settings_mac_touch">macOS 触控方式</string>
     <string name="settings_mac_resolution">显示分辨率</string>
     <string name="settings_mac_resolution_auto_detail">自动（%1$s）</string>

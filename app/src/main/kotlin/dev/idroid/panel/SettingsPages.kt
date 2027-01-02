@@ -62,7 +62,15 @@ private fun phone(c: Context): Boolean = Device.current(c) == Device.PHONE
 // ---- the categories ----
 
 @Composable
-internal fun MainPage(context: Context, sheets: Sheets, go: (SettingPage) -> Unit) {
+internal fun MainPage(
+    context: Context,
+    sheets: Sheets,
+    go: (SettingPage) -> Unit,
+    // One device's own settings (reached from its card): it closes that device and nothing else,
+    // and it leaves out what is the app's rather than this device's.
+    single: Boolean = false,
+    onClosed: () -> Unit = {},
+) {
     val current = Device.current(context)
     val version = UpdateCheck.currentVersion(context)
     var shutDown by remember { mutableStateOf(false) }
@@ -79,7 +87,7 @@ internal fun MainPage(context: Context, sheets: Sheets, go: (SettingPage) -> Uni
     }
     // 打开 App 的第一屏：默认是这里，开关打开就直接进上次打开的系统。
     var openLast by remember { mutableStateOf(LaunchPrefs.openLast(context)) }
-    Group {
+    if (!single) Group {
         ToggleRow(
             s(R.string.settings_open_last),
             summary = s(R.string.settings_open_last_detail),
@@ -100,22 +108,35 @@ internal fun MainPage(context: Context, sheets: Sheets, go: (SettingPage) -> Uni
     Group {
         SettingRow(s(R.string.settings_advanced)) { go(SettingPage.Advanced) }
         SettingRow(s(R.string.settings_cat_support)) { go(SettingPage.Support) }
-        SettingRow(s(R.string.settings_cat_about), value = s(R.string.settings_version, version)) { go(SettingPage.About) }
+        if (!single) SettingRow(s(R.string.settings_cat_about), value = s(R.string.settings_version, version)) { go(SettingPage.About) }
     }
     Group {
-        SettingRow(s(R.string.settings_shutdown_all), summary = s(R.string.settings_shutdown_all_detail), accent = MiuixTheme.colorScheme.error) {
+        SettingRow(
+            s(if (single) R.string.settings_shutdown_one else R.string.settings_shutdown_all),
+            summary = s(if (single) R.string.settings_shutdown_one_detail else R.string.settings_shutdown_all_detail),
+            accent = MiuixTheme.colorScheme.error,
+        ) {
             shutDown = true
         }
     }
     if (shutDown) MessageDialog(
-        title = s(R.string.settings_shutdown_all_confirm),
-        body = s(R.string.settings_shutdown_all_confirm_detail),
+        title = s(if (single) R.string.settings_shutdown_one_confirm else R.string.settings_shutdown_all_confirm),
+        body = s(if (single) R.string.settings_shutdown_one_confirm_detail else R.string.settings_shutdown_all_confirm_detail),
         confirm = s(R.string.settings_shutdown_all_action),
         danger = true,
         onDismiss = { shutDown = false },
         onConfirm = {
             if (DownloadService.running()) {
                 toast(context, R.string.settings_device_busy)
+            } else if (single) {
+                // This device only: the one whose page this is, which the home made current when
+                // its card was tapped. The app and the other devices are left running.
+                val activity = context as? Activity
+                LocationLink.stop(context)
+                Thread {
+                    Kernel.shutdown(context)
+                    activity?.runOnUiThread { onClosed() }
+                }.start()
             } else {
                 val activity = context as? Activity
                 LocationLink.stop(context)

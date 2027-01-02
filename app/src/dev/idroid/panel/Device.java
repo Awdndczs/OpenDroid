@@ -715,7 +715,7 @@ enum Device {
     // still selectable, its panel then comes from the Android screen.
     static final String[][] MODELS = {
             {"iPhone14,3", "iPhone 13 Pro Max", "1284x2778@458", "a15"},
-            {"iPhone14,6", "iPhone SE (3rd generation)", "1125x2001@489", "a15"},
+            {"iPhone14,6", "iPhone SE 3", "1125x2001@489", "a15"},
             {"iPhone14,7", "iPhone 14", "1170x2532@460", "a15"},
             {"iPhone14,8", "iPhone 14 Plus", "1284x2778@458", "a15"},
             {"iPhone15,2", "iPhone 14 Pro", "1179x2556@460", "a16"},

@@ -209,7 +209,11 @@ internal fun SettingsScreen(
                             val go: (SettingPage) -> Unit = { stack = stack + it }
                             Trace.mark("page=$shown")
                             when (shown) {
-                                SettingPage.Main -> MainPage(context, sheets, go)
+                                SettingPage.Main -> MainPage(
+                                    context, sheets, go,
+                                    single = title != null,
+                                    onClosed = { onBack?.invoke() },
+                                )
                                 SettingPage.Display -> DisplayPage(context, sheets, changed)
                                 SettingPage.Controls -> ControlsPage(context, sheets, changed)
                                 SettingPage.Apps -> AppsPage(context)

@@ -375,6 +375,10 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                 },
                 label = "homePage",
             ) { r ->
+            // The picker's pages come in from the right over the devices, and carry the paper
+            // themselves as the settings' pages do: a see-through one would let the cards of the
+            // page under it be read through.
+            if (r is Route.PickKind || r is Route.PickModel || r is Route.PickVersion) Wallpaper(dark)
             when (r) {
                 Route.Devices -> Box(
                     Modifier
@@ -464,7 +468,9 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                     modifier = Modifier.fillMaxSize(),
                     sheets = sheets,
                     title = s(R.string.home_settings_title, installName(scoped)),
-                    onBack = { deviceSettings = null },
+                    // Left by the arrow or by closing the device from that page: either way the
+                    // list behind it is built again, since what runs there just changed.
+                    onBack = { deviceSettings = null; listTick++ },
                     onInstallsChanged = { listTick++ },
                 )
             }
