@@ -1522,16 +1522,16 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                             // the task reports it
                         }
                         activity.runOnUiThread {
-                            if (now) {
-                                val open = if (Instances.installed(install, context)) {
-                                    Intent(context, MainActivity::class.java)
-                                } else {
-                                    Intent(context, SetupActivity::class.java).putExtra(SetupActivity.FIRMWARE_STEP, true)
-                                }
+                            if (now && Instances.installed(install, context)) {
+                                // The images are still there, so the system still boots: open it.
                                 activity.startActivity(
-                                    open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                                    Intent(context, MainActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                                 )
                             } else {
+                                // Deleted: this page and the home behind it are built again. The
+                                // guide's first page is for a first run, not for a deletion.
+                                confirmDelete = null
                                 changed()
                             }
                         }

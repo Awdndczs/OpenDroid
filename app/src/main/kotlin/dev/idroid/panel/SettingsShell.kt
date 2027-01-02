@@ -149,6 +149,9 @@ internal fun SettingsScreen(
     // than from the bar, and left by the arrow rather than by a bar of its own.
     title: String? = null,
     onBack: (() -> Unit)? = null,
+    // A system or its apps changed from here: the home's list is built again, whether this page
+    // was opened from the bar or from one of its cards.
+    onInstallsChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var stack by remember { mutableStateOf(listOf(SettingPage.Main)) }
@@ -202,7 +205,7 @@ internal fun SettingsScreen(
                             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
                     ) {
                         key(version) {
-                            val changed: () -> Unit = { version++ }
+                            val changed: () -> Unit = { version++; onInstallsChanged() }
                             val go: (SettingPage) -> Unit = { stack = stack + it }
                             Trace.mark("page=$shown")
                             when (shown) {

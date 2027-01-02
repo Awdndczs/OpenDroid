@@ -14,6 +14,8 @@ import android.content.SharedPreferences;
 final class LaunchPrefs {
     private static final String PREFS = "panel";
     private static final String OPEN_LAST = "open-last";
+    /** The welcome was shown once. After that a home with nothing on it stays the home. */
+    private static final String WELCOME = "welcome-shown";
 
     private LaunchPrefs() { }
 
@@ -27,5 +29,17 @@ final class LaunchPrefs {
 
     static void setOpenLast(Context c, boolean on) {
         prefs(c).edit().putBoolean(OPEN_LAST, on).apply();
+    }
+
+    /**
+     * Whether the guide's welcome has been seen. It is the first screen of a first run, not a
+     * place the app returns to when the last system is deleted: an empty home is that home.
+     */
+    static boolean welcomeShown(Context c) {
+        return prefs(c).getBoolean(WELCOME, false);
+    }
+
+    static void setWelcomeShown(Context c) {
+        prefs(c).edit().putBoolean(WELCOME, true).apply();
     }
 }

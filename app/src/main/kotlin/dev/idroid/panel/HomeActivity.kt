@@ -262,11 +262,22 @@ internal val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, 
 private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val dark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    // Nothing installed yet: the app opens on the welcome, as the official one does.
+    // Nothing installed yet, and the welcome has never been seen: the guide's first page, as the
+    // official app opens. Once it has been seen — or a system was there and is now deleted — the
+    // home stays the home, with nothing on it and the bar's + to add another.
     var route by remember {
         mutableStateOf<Route>(
-            if (Instances.list(context.applicationContext).isEmpty()) Route.Welcome else Route.Devices,
+            if (Instances.list(context.applicationContext).isEmpty() &&
+                !LaunchPrefs.welcomeShown(context.applicationContext)
+            ) {
+                Route.Welcome
+            } else {
+                Route.Devices
+            },
         )
+    }
+    LaunchedEffect(route) {
+        if (route == Route.Welcome) LaunchPrefs.setWelcomeShown(context.applicationContext)
     }
     val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
 
@@ -371,7 +382,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                         )
                     }
                     Box(Modifier.fillMaxSize().offset { IntOffset(((1f - pos) * widthPx).roundToInt(), 0) }) {
-                        key(settingsTick) { SettingsScreen(sheets = sheets) }
+                        key(settingsTick) { SettingsScreen(sheets = sheets, onInstallsChanged = { listTick++ }) }
                     }
                 }
                 Route.Welcome -> WelcomePage(dark) { kind -> route = Route.PickModel(kind, welcome = true) }
@@ -420,6 +431,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                     sheets = sheets,
                     title = s(R.string.home_settings_title, installName(scoped)),
                     onBack = { deviceSettings = null },
+                    onInstallsChanged = { listTick++ },
                 )
             }
         }
@@ -1261,8 +1273,9 @@ internal fun string(id: Int): String = LocalContext.current.getString(id)
 
 /**
  * The card menu's Delete: the same answer the settings give, in the same glass card. A system that
- * is the one the app has open is closed with it, and the app goes where a device without firmware
- * goes; any other one is simply taken off the home.
+ * is the one the app has open is closed with it, and the app stays where it is — the home, with
+ * that card gone — unless its images could not be deleted and it is still there to boot; any other
+ * one is simply taken off the home.
  */
 private fun confirmDeleteInstall(context: Context, install: Instances.Instance, done: () -> Unit) {
     val kind = Instances.kind(install)
@@ -1288,16 +1301,16 @@ private fun confirmDeleteInstall(context: Context, install: Instances.Instance, 
                         // the task reports it
                     }
                     (context as? android.app.Activity)?.runOnUiThread {
-                        if (active) {
-                            val open = if (Instances.installed(install, context)) {
-                                Intent(context, MainActivity::class.java)
-                            } else {
-                                Intent(context, SetupActivity::class.java).putExtra(SetupActivity.FIRMWARE_STEP, true)
-                            }
+                        if (active && Instances.installed(install, context)) {
+                            // The images are still there, so the system still boots: open it, as
+                            // after a switch.
                             context.startActivity(
-                                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                                Intent(context, MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                             )
                         } else {
+                            // Deleted, or only its apps and data: the home stays the home. Not the
+                            // guide's first page, which is for a first run only.
                             done()
                         }
                     }
