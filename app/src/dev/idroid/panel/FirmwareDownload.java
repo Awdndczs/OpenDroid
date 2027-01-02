@@ -76,6 +76,8 @@ final class FirmwareDownload {
     private static final long MIN_SHARE = 1L << 20, MAX_SHARE = 64L << 20;
     /** What the member under way is split into: what one connection fetches. Set per member. */
     private long chunk = CHUNK;
+    /** Lines written to the chunk list since its last sync; the sync is batched, not per chunk. */
+    private int logRows;
 
     private final Context context;
     private final Device device;  // whose firmware this downloads
@@ -855,6 +857,10 @@ final class FirmwareDownload {
                  FileOutputStream log = FirmwareChunkLog.append(list)) {
                 if (file.length() != size) file.setLength(size);
                 download(m, file.getChannel(), log, todo, got);
+                // The one flush of the member: what the ranges wrote and what the list says of it.
+                file.getChannel().force(false);
+                log.flush();
+                log.getFD().sync();
             }
         }
         status.phase = Phase.VERIFYING;
@@ -959,7 +965,7 @@ final class FirmwareDownload {
             workers[w].start();
         }
         // The speed, as the workers go.
-        long sampleAt = System.nanoTime(), sampleDone = status.done;
+        long sampleAt = System.nanoTime(), sampleDone = status.done, reportAt = sampleAt;
         for (Thread t : workers) {
             while (t.isAlive()) {
                 try {
@@ -979,6 +985,14 @@ final class FirmwareDownload {
                     status.speed = status.speed == 0 ? rate : 0.8 * status.speed + 0.2 * rate;
                     sampleAt = now;
                     sampleDone = status.done;
+                    // Once every five seconds: what the count actually holds open and what it
+                    // brings in, so a count that changes nothing can be seen in the log.
+                    if (now - reportAt >= 5_000_000_000L) {
+                        reportAt = now;
+                        Log.i(TAG, "firmware: " + m.name + ": " + status.open + " open, "
+                                + String.format(java.util.Locale.US, "%.1f MB/s", status.speed / 1048576)
+                                + ", " + (status.done >> 20) + " MB done");
+                    }
                 }
             }
         }
@@ -1030,11 +1044,17 @@ final class FirmwareDownload {
             // here goes with what ended the fetch, if anything did; else it is the failure.
             if (at > from + start) {
                 try {
-                    out.force(false);
+                    // No force(false) per chunk: that flushed a whole .part - many gigabytes - once
+                    // for each of the ranges, so at a high count every range ended by pushing the
+                    // same file through the block layer again and the wait ate the gain. What is
+                    // on the storage is made durable once at the end of the member (see fetch); a
+                    // list line that does not survive then costs that member's checksum and its
+                    // download again, which the record already tolerates.
                     String line = at == to ? i + "\n" : i + "+" + (at - from) + "\n";
                     synchronized (log) {
                         log.write(line.getBytes(StandardCharsets.US_ASCII));
-                        log.getFD().sync();
+                        log.flush();
+                        if (++logRows % 32 == 0) log.getFD().sync();
                     }
                     got[i] = at - from;
                 } catch (IOException e) {

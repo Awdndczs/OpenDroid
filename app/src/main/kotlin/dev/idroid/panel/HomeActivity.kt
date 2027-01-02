@@ -172,7 +172,17 @@ class HomeActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         appContext = applicationContext
         CrashGuard.install(applicationContext)
-        askForNearbyWifi()
+        // 欢迎页先要权限：一进门就把跑系统要用的清单一次问完（定位、通知、本地网络、蓝牙、
+        // 相机、麦克风、电话状态），等系统画面出来了再问，对话框就盖在客体脸上了。
+        // 只问第一回：拒了就是用户答过了，之后靠设置里的权限行补，不再每次启动弹。
+        // 真正要的时机在 onResume（窗口挂好了），所以欢迎页一出来就压在上面的是这套对话框。
+        if (!StartPermissions.asked(this)) {
+            StartPermissions.markAsked(this)
+            askStartPermissions = true
+        } else if (!atWelcome()) {
+            // 老用户补定位：Wi-Fi 名字和邻居列表要它。
+            askForNearbyWifi()
+        }
         // A newer build on GitHub: the offer is raised at the start, once a process.
         UpdateCheck.onLaunch(this)
         val asked = intent?.getBooleanExtra("settings", false) == true
@@ -215,10 +225,21 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    /** 首次运行的那一次权限清单，等 onResume 再要：还没挂上窗口就要，有的系统不给弹。 */
+    private var askStartPermissions = false
+
     override fun onResume() {
         super.onResume()
         tick.intValue++   // a system may have been installed, or removed, while we were away
+        if (askStartPermissions) {
+            askStartPermissions = false
+            StartPermissions.ask(this)
+        }
     }
+
+    /** Whether this launch opens on the welcome page: nothing installed, and it was never seen. */
+    private fun atWelcome(): Boolean =
+        Instances.list(applicationContext).isEmpty() && !LaunchPrefs.welcomeShown(applicationContext)
 
     /**
      * Android hides the SSID of the network in use and returns no scan results at all unless
@@ -236,7 +257,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == NEARBY_WIFI_REQUEST) WifiLink.refresh()
+        if (requestCode == NEARBY_WIFI_REQUEST || requestCode == StartPermissions.REQUEST) WifiLink.refresh()
     }
 
     private fun isDark(c: Context): Boolean = when (ThemePrefs.mode(c)) {
@@ -294,6 +315,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
             },
         )
     }
+    // 欢迎页见过一次就不再是首页：这一段只记账，权限在 Activity 的 onCreate 里先问了（见那边）。
     LaunchedEffect(route) {
         if (route == Route.Welcome) LaunchPrefs.setWelcomeShown(context.applicationContext)
     }
