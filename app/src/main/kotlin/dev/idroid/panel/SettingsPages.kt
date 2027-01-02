@@ -1360,6 +1360,16 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
         var busy by remember { mutableStateOf<String?>(null) }   // the phase being shown, or null
         var asking by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf<String?>(null) }
+        // The two downloads under Irisin are this phone's own: the guest on the SE3 could not
+        // reach GitHub at all (NSURLErrorDomain -1001), so they are fetched here and written
+        // into the system instead of being fetched from inside it.
+        val bootstrapThere = java.io.File(root, "private/var/jb/usr/bin").isDirectory()
+        var sileoThere by remember {
+            mutableStateOf(java.io.File(root, "private/var/jb/Applications/Sileo.app").isDirectory())
+        }
+        var sileoBusy by remember { mutableStateOf(false) }
+        var rootlessAsk by remember { mutableStateOf(false) }
+        var rootlessBusy by remember { mutableStateOf<String?>(null) }
         val on = there && panelPrefs.getBoolean(key, false)
         val install = { layout: String ->
             busy = s(R.string.settings_bootstrap_phase_preparing)
@@ -1470,7 +1480,95 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                     changed()
                 }
             }
+            SettingRow(
+                s(R.string.settings_sileo),
+                summary = when {
+                    sileoBusy -> s(R.string.settings_sileo_working)
+                    sileoThere -> s(R.string.settings_sileo_there)
+                    !bootstrapThere -> s(R.string.settings_sileo_need_bootstrap)
+                    else -> s(R.string.settings_sileo_detail)
+                },
+            ) {
+                if (sileoBusy) return@SettingRow
+                if (!bootstrapThere) {
+                    toast(context, R.string.settings_sileo_need_bootstrap)
+                    return@SettingRow
+                }
+                sileoBusy = true
+                val activity = context as? Activity
+                Thread({
+                    val put = try {
+                        GuestFiles.installSileo(context, root)
+                    } catch (e: Exception) {
+                        -1
+                    }
+                    activity?.runOnUiThread {
+                        sileoBusy = false
+                        if (put > 0) {
+                            sileoThere = true
+                            toast(context, R.string.settings_sileo_done)
+                        } else {
+                            toast(context, R.string.settings_sileo_failed)
+                        }
+                    }
+                }, "sileo-install").start()
+            }
+            SettingRow(
+                s(R.string.settings_rootless),
+                summary = when {
+                    rootlessBusy != null -> rootlessBusy!!
+                    PackageBootstrap.isInstalled(root) -> s(R.string.settings_rootless_there)
+                    else -> s(R.string.settings_rootless_detail)
+                },
+            ) {
+                if (rootlessBusy != null) return@SettingRow
+                rootlessAsk = true
+            }
             Note(s(R.string.display_next_boot))
+        }
+        if (rootlessAsk) MessageDialog(
+            title = s(R.string.settings_rootless_confirm),
+            body = s(R.string.settings_rootless_warning),
+            confirm = s(R.string.settings_rootless_start),
+            onDismiss = { rootlessAsk = false },
+        ) {
+            rootlessAsk = false
+            rootlessBusy = s(R.string.settings_rootless_downloading, "0%")
+            val activity = context as? Activity
+            Thread({
+                var why: String? = null
+                try {
+                    val fwprep = java.io.File(context.applicationInfo.nativeLibraryDir, "libfwprep.so")
+                    val dir = PackageDownload.dir(home)
+                    val items = PackageDownload.items(fwprep)
+                    val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+                    PackageDownload.fetch(
+                        items,
+                        dir,
+                        PackageDownload.https("OpenDroid"),
+                        { done, total ->
+                            val percent = if (total > 0) "${done * 100 / total}%" else ""
+                            activity?.runOnUiThread {
+                                rootlessBusy = s(R.string.settings_rootless_downloading, percent)
+                            }
+                        },
+                        cancelled,
+                    )
+                    activity?.runOnUiThread { rootlessBusy = s(R.string.settings_rootless_installing) }
+                    PackageBootstrap.installOrRefresh(PackageBootstrap.archive(fwprep, dir), root, true)
+                } catch (e: Exception) {
+                    why = e.message ?: e.toString()
+                }
+                activity?.runOnUiThread {
+                    rootlessBusy = null
+                    if (why == null) {
+                        toast(context, R.string.settings_rootless_done)
+                        changed()
+                    } else {
+                        failed = s(R.string.settings_rootless_failed, why ?: "")
+                    }
+                }
+            }, "rootless-install").start()
         }
         if (asking) MessageDialog(
             title = s(R.string.settings_packages_confirm),

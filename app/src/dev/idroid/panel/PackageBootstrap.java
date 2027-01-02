@@ -86,6 +86,45 @@ final class PackageBootstrap {
         return installed(root).isFile();
     }
 
+    /**
+     * The archive fwprep makes of the files already downloaded, read as it writes it: closing
+     * the stream checks the program's exit status, so a tar that stopped part way — one file
+     * that was not the one fwprep names — cannot be taken as whole.
+     */
+    static Archive archive(File fwprep, File dir) {
+        return () -> {
+            Process p = new ProcessBuilder(Pin.wrap(fwprep.getPath(), "bootstrap", "tar", dir.getPath()))
+                    .redirectError(new File("/dev/null"))
+                    .start();
+            try {
+                p.getOutputStream().close();
+            } catch (IOException ignored) {
+            }
+            return new java.io.FilterInputStream(p.getInputStream()) {
+                @Override
+                public void close() throws IOException {
+                    IOException failure = null;
+                    try {
+                        super.close();
+                    } catch (IOException e) {
+                        failure = e;
+                    } finally {
+                        try {
+                            int status = p.waitFor();
+                            if (status != 0 && failure == null)
+                                failure = new IOException("fwprep bootstrap tar failed (exit " + status + ")");
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            p.destroyForcibly();
+                            if (failure == null) failure = new IOException("interrupted", e);
+                        }
+                    }
+                    if (failure != null) throw failure;
+                }
+            };
+        };
+    }
+
     /** Is there the bootstrap of an earlier iDroid, with Sileo? Installing replaces it. */
     static boolean isOlder(File root) {
         return !isInstalled(root) && new File(root, "private/var/jb/.installed_dopamine").exists();

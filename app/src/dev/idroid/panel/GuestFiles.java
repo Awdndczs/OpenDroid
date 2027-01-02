@@ -756,6 +756,16 @@ final class GuestFiles {
         return copy(c, prefix, to, true);
     }
 
+    /**
+     * The Sileo this build carries, into the rootless bootstrap the system has: -1 when there
+     * is no bootstrap yet, the count of copied files otherwise.
+     */
+    static int installSileo(Context c, File root) {
+        if (!new File(root, "private/var/jb/usr/bin").isDirectory()) return -1;
+        return copyCached(c, "assets/sileo/Sileo.app/",
+                new File(root, "private/var/jb/Applications/Sileo.app"));
+    }
+
     private static int copy(Context c, String prefix, File to, boolean useStamp) {
         try {
             File stamp = useStamp
