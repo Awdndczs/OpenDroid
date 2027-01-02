@@ -130,6 +130,7 @@ import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.shape.ContinuousCapsule
 import dev.idroid.panel.ui.Sign
+import dev.idroid.panel.ui.Signs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import kotlin.math.roundToInt
@@ -1292,6 +1293,12 @@ private fun BarIcon(kind: BarGlyph, tint: Color, modifier: Modifier = Modifier) 
 /** The device, as its icon. */
 @Composable
 internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifier) {
+    // The HomeView keeps the sign the picker draws for it: the same mark on the card as on the
+    // page that adds one, rather than a second picture of the same device.
+    if (device == Device.HOMEVIEW) {
+        Sign(Signs.Square, 64.dp, tint, modifier)
+        return
+    }
     val res = when (device) {
         Device.PHONE -> R.drawable.device_phone
         Device.PAD -> R.drawable.device_pad
