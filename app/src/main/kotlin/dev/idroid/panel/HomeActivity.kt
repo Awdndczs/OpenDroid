@@ -782,18 +782,17 @@ private fun PickModelPage(kind: Device, dark: Boolean, onBack: () -> Unit, onPic
 private fun PickVersionPage(kind: Device, model: String, dark: Boolean, onBack: () -> Unit, onDone: (Instances.Instance) -> Unit) {
     val context = LocalContext.current
     // The newest first; a note under a version says what it does here, as the picker says it.
+    // Every kind asks the list first and falls back to the one firmware it was built around, so a
+    // kind whose older systems are in the list (a phone's iOS 18, a pad's 27.3) offers them too.
     val versions = remember(kind, model) {
-        if (kind == Device.PHONE) {
-            Ipsw.of(context, model).sortedWith { a, b ->
-                val x = Ipsw.version(a.version)
-                val y = Ipsw.version(b.version)
-                var c = 0
-                for (i in 0 until 3) if (x[i] != y[i]) { c = y[i].compareTo(x[i]); break }
-                c
-            }
-        } else {
-            listOf(Ipsw.Entry(kind.version, kind.build, kind.ipswSize, kind.ipswUrl))
+        val listed = Ipsw.of(context, model).sortedWith { a, b ->
+            val x = Ipsw.version(a.version)
+            val y = Ipsw.version(b.version)
+            var c = 0
+            for (i in 0 until 3) if (x[i] != y[i]) { c = y[i].compareTo(x[i]); break }
+            c
         }
+        listed.ifEmpty { listOf(Ipsw.Entry(kind.version, kind.build, kind.ipswSize, kind.ipswUrl)) }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageHeader(string(R.string.home_pick_version), onBack)
@@ -1000,23 +999,33 @@ private fun DownloadPage(
 private fun versionNote(
     context: Context, kind: Device, model: String, version: String, white: Color,
 ): Pair<String, Color>? {
-    if (kind != Device.PHONE) return null
     val yellow = Color(0xFFF5A623)
     val red = Color(0xFFFF453A)
+    // The pad's 27.2.1 is the one it was built around; the other two are the phone's list, offered
+    // here as well and untested on a pad.
+    if (kind == Device.PAD) return when (version) {
+        "27.2.1" -> null
+        else -> context.getString(R.string.iphone_note_untested) to yellow
+    }
+    if (kind != Device.PHONE) return null
     if (version == "27.2.1") return when (model) {
         "iPhone14,3" -> context.getString(R.string.iphone_note_touch) to yellow
         "iPhone14,8", "iPhone15,2" -> context.getString(R.string.iphone_note_untested) to yellow
         "iPhone14,7", "iPhone15,3" -> context.getString(R.string.iphone_note_tested) to white
         else -> null
     }
-    if (version == "18.6.2") return (if (model == "iPhone14,6")
-        context.getString(R.string.iphone_note_untested) to yellow
-    else context.getString(R.string.iphone_note_unsupported) to red)
+    // iOS 18 lists for every phone. iPhone14,7 is the one fwprep carries the 22G100 cache patches
+    // for; the rest have their own cache, which has not been matched yet.
+    if (version == "18.6.2") return when (model) {
+        "iPhone14,7" -> context.getString(R.string.iphone_note_tested) to white
+        else -> context.getString(R.string.iphone_note_untested) to yellow
+    }
     if (version == "18.6.1") return (if (model == "iPhone14,6")
         context.getString(R.string.iphone_note_se3_fixing) to yellow
     else context.getString(R.string.iphone_note_unsupported) to red)
-    if (version == "26.5" || version == "27.3")
-        return context.getString(R.string.iphone_note_unsupported) to red
+    // 27.3 runs on the HomeView here, so it is offered for the phones too, untested.
+    if (version == "27.3") return context.getString(R.string.iphone_note_untested) to yellow
+    if (version == "26.5") return context.getString(R.string.iphone_note_unsupported) to red
     return null
 }
 
@@ -1293,27 +1302,9 @@ private fun BarIcon(kind: BarGlyph, tint: Color, modifier: Modifier = Modifier) 
 /** The device, as its icon. */
 @Composable
 internal fun DeviceIcon(device: Device, tint: Color, modifier: Modifier = Modifier) {
-    // The HomeView keeps the sign the picker draws for it: the same mark on the card as on the
-    // page that adds one, rather than a second picture of the same device.
-    if (device == Device.HOMEVIEW) {
-        Sign(Signs.Square, 64.dp, tint, modifier)
-        return
-    }
-    val res = when (device) {
-        Device.PHONE -> R.drawable.device_phone
-        Device.PAD -> R.drawable.device_pad
-        Device.MAC -> R.drawable.device_mac
-        Device.WATCH -> R.drawable.device_watch
-        Device.TV -> R.drawable.device_tv
-        Device.VISION -> R.drawable.device_vision
-        else -> R.drawable.device_homeview
-    }
-    Image(
-        painter = painterResource(res),
-        contentDescription = null,
-        modifier = modifier,
-        colorFilter = ColorFilter.tint(tint),
-    )
+    // Every card draws the sign the picker draws for the same thing (see Device.tile): one mark
+    // per device, instead of a sign on the page that adds one and a picture of it on the home.
+    Sign(device.tile().sign, 64.dp, tint, modifier)
 }
 
 /** The activity's strings; the layout is the same in each language. */
