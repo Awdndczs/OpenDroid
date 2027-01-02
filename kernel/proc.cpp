@@ -802,15 +802,24 @@ int guest_env(const char* gpath, const char** out) {
     if (hole) out[n++] = variable.c_str();
   }
   // Only SpringBoard draws the shared status bar and the Home Screen. The library keeps the
-  // stock choice where there is one, and is told where the panel has its camera hole. Respect
+  // stock choice where there is one, and is told where the panel has its camera hole. Siri is
+  // SpringBoard's to open, so the panel's request for it goes in here too (guest/siri). Respect
   // developer overrides.
   if (identity::phone() &&
       !strcmp(gpath, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")) {
     for (int i = 0; i < n; ++i)
       if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
     char host[path::kMax];
-    if (path::resolve("/usr/libexec/idroid-status-bar.dylib", true, host) == 0 && access(host, R_OK) == 0) {
-      out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-status-bar.dylib";
+    const bool bar = path::resolve("/usr/libexec/idroid-status-bar.dylib", true, host) == 0 && access(host, R_OK) == 0;
+    const bool siri = path::resolve("/usr/libexec/idroid-siri.dylib", true, host) == 0 && access(host, R_OK) == 0;
+    if (bar || siri) {
+      static const std::string libraries = [&] {
+        std::string value = "DYLD_INSERT_LIBRARIES=";
+        if (bar) value += "/usr/libexec/idroid-status-bar.dylib";
+        if (siri) value += std::string(bar ? ":" : "") + "/usr/libexec/idroid-siri.dylib";
+        return value;
+      }();
+      out[n++] = libraries.c_str();
     }
   }
   // The shared ISP handles zoom. Only Camera's conversion and Magnifier's

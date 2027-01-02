@@ -15,6 +15,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.function.Supplier;
 
 /**
@@ -219,9 +221,22 @@ final class HomeKey extends View {
         }, steps * 35L + 450);
     }
 
-    /** The finger has stayed past the phone's hold: a click of the motor, as the button does. */
+    /**
+     * The finger has stayed past the phone's hold: a click of the motor, as the button does, and
+     * the request for Siri. The press itself reaches iOS as a key press, which the phone does not
+     * take for a hold; Siri is SpringBoard's to open, and guest/siri is in SpringBoard for this.
+     */
     private void siriHeld() {
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        File dir = new File(Kernel.home(getContext()), "root/private/var/idroid");
+        File request = new File(dir, "siri-request");
+        try {
+            dir.mkdirs();
+            request.delete();
+            if (!request.createNewFile()) return;
+        } catch (IOException ignored) {
+            return;
+        }
     }
 
     private void sendDown() {

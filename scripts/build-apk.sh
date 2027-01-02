@@ -170,7 +170,8 @@ for daemon in build/guest-daemon/idroid-daemon \
               build/camera/idroid-camera-zoom.dylib \
               build/guest-installer/idroid-map-snapshot.dylib build/guest-installer/idroid-sensors.dylib \
               build/guest-installer/idroid-airdrop.dylib \
-              build/guest-installer/idroid-status-bar.dylib; do
+              build/guest-installer/idroid-status-bar.dylib \
+              build/guest-siri/idroid-siri.dylib; do
   if [ -f "$daemon" ]; then
     cp "$daemon" "$O/assets/daemons/"
   else
