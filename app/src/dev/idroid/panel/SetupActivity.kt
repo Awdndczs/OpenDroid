@@ -83,6 +83,13 @@ class SetupActivity : ScreenActivity() {
     private enum class Step { WELCOME, CHECK, BACKGROUND, FIRMWARE, READY }
 
     private var step by mutableStateOf(Step.WELCOME)
+
+    /**
+     * The firmware is already in (a system was just installed from the panel): its model and
+     * version were chosen there, so the page that chooses them is not shown again — the guide
+     * opens at the check the system's first start needs, and back leaves it.
+     */
+    private var welcomeOff = false
     private var lastSeen by mutableStateOf<Seen?>(null)
     private val seen get() = lastSeen!!
     private val overlay = Overlay()
@@ -117,6 +124,7 @@ class SetupActivity : ScreenActivity() {
         opened = Device.current(this)
         lastSeen = read(null)
         val firmware = intent.getBooleanExtra(FIRMWARE_STEP, false)
+        welcomeOff = intent.getBooleanExtra(WELCOME_OFF, false) && Kernel.hasFirmware(this)
         val s = seen
         if (savedInstanceState != null) {
             // By name, and not one of a version before the app's update.
@@ -130,6 +138,7 @@ class SetupActivity : ScreenActivity() {
             s.hasFirmware && s.phantom == Setup.Phantom.ON -> Step.BACKGROUND
             bootRefused() -> Step.CHECK
             Setup.needsMacGuide(this) -> Step.READY
+            welcomeOff -> Step.CHECK
             else -> Step.WELCOME
         }
         super.onCreate(savedInstanceState)
@@ -295,7 +304,7 @@ class SetupActivity : ScreenActivity() {
     private fun back(): (() -> Unit)? {
         val to = when (step) {
             Step.WELCOME -> return null
-            Step.CHECK -> Step.WELCOME
+            Step.CHECK -> if (welcomeOff) return null else Step.WELCOME
             Step.BACKGROUND -> Step.CHECK
             // Past the firmware's page, which what is installed leaves empty.
             Step.FIRMWARE, Step.READY -> Step.BACKGROUND
@@ -1091,6 +1100,9 @@ class SetupActivity : ScreenActivity() {
 
         /** Opens at the check after a host startup failure (Kernel.gpuRequired). */
         const val GPU_STEP = "dev.idroid.panel.setup.GPU"
+
+        /** A system is installed already: skip the page that chooses one, and open at the check. */
+        const val WELCOME_OFF = "dev.idroid.panel.setup.WELCOME_OFF"
 
         /** How many systems the first page shows before it is asked for more. */
         private const val FIRST = 4

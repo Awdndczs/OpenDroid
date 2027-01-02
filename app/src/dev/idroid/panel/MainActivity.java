@@ -475,7 +475,10 @@ public class MainActivity extends Activity {
         if (!Device.current(this).wifiBridge()) WifiLink.stop();
         if (Setup.needed(this)) {  // a device not set up yet: the guide first
             WifiLink.stop();
-            startActivity(new android.content.Intent(this, SetupActivity.class));
+            // The firmware already in means its model and version were chosen on the panel: the
+            // guide starts at the check the first start needs, not at the page that chooses one.
+            startActivity(new android.content.Intent(this, SetupActivity.class)
+                    .putExtra(SetupActivity.WELCOME_OFF, Kernel.hasFirmware(this)));
             finish();
             return;
         }
