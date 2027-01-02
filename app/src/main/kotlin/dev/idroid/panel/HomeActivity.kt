@@ -954,6 +954,9 @@ private fun versionNote(
         "iPhone14,7", "iPhone15,3" -> context.getString(R.string.iphone_note_tested) to white
         else -> null
     }
+    if (version == "18.6.2") return (if (model == "iPhone14,6")
+        context.getString(R.string.iphone_note_untested) to yellow
+    else context.getString(R.string.iphone_note_unsupported) to red)
     if (version == "18.6.1") return (if (model == "iPhone14,6")
         context.getString(R.string.iphone_note_se3_fixing) to yellow
     else context.getString(R.string.iphone_note_unsupported) to red)

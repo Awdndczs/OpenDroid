@@ -26,6 +26,7 @@ char g_root_machine[32] = "iPhone14,7";
 bool g_loaded = false;
 bool g_model_overridden = false;
 unsigned g_scale = 3;
+char g_release[16] = "27.2.0";
 
 void set(char* dst, size_t cap, const char* v) { snprintf(dst, cap, "%s", v); }
 
@@ -71,6 +72,8 @@ const Identity& get() {
     }
     line = nl ? nl + 1 : nullptr;
   }
+  // "Darwin Kernel Version 24.6.0: ..."
+  sscanf(g_id.kern_version, "Darwin Kernel Version %15[0-9.]", g_release);
   if (!g_id.panel_width || !g_id.panel_height || !g_id.panel_ppi) {
     Identity phone;
     g_id.panel_width = phone.panel_width, g_id.panel_height = phone.panel_height, g_id.panel_ppi = phone.panel_ppi;
@@ -78,30 +81,12 @@ const Identity& get() {
   return g_id;
 }
 
-unsigned display_scale() { return vision() ? 2 : g_scale; }
-
-// kern.osrelease: the kernel's Darwin version, which the root's os_version gives a build
-// of (27.2.1 -> 27.2.0, 18.6.1 -> 18.6.0). A root without the identity file is the
-// phone's, and its release is the one this kernel was written for.
-const char* release() {
-  static char rel[32];
-  if (*rel) return rel;
-  const char* v = get().os_version;
-  if (kIOS18) {
-    // iOS 18's Darwin is 24.x, not 18.x: its XNU reports 24.6.0 for 18.6.1, and the
-    // frameworks that read uname's release expect that. (The 27 kernel keeps the project's
-    // own 27.2.0 for 27.2.1, which is what everything read out of that firmware expects.)
-    int major = atoi(v), minor = 0;
-    const char* dot = strchr(v, '.');
-    if (dot) minor = atoi(dot + 1);
-    snprintf(rel, sizeof rel, "%d.%d.0", major + 6, minor);
-    return rel;
-  }
-  const char* dot = strchr(v, '.');
-  dot = dot ? strchr(dot + 1, '.') : nullptr;
-  snprintf(rel, sizeof rel, "%.*s.0", dot ? static_cast<int>(dot - v) : static_cast<int>(strlen(v)), v);
-  return rel;
+const char* os_release() {
+  get();
+  return g_release;
 }
+
+unsigned display_scale() { return vision() ? 2 : g_scale; }
 
 bool configure_device_model(const char* model) {
   if (!model || !ios()) return false;
@@ -206,5 +191,6 @@ bool vision() { get(); return strcmp(g_root_machine, "RealityDevice14,1") == 0; 
 bool mac() { get(); return strncmp(g_root_machine, "Mac", 3) == 0; }
 
 bool ios() { return phone() || strncmp(g_root_machine, "iPad", 4) == 0; }
+bool older() { return atoi(get().os_version) < 27 && ios(); }
 
 }  // namespace idroid::identity

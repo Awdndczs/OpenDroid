@@ -13,10 +13,10 @@ import java.nio.file.Files;
 
 /**
  * Each device has its own firmware. tools/fwprep/install.go lists the downloadable ones.
- * The iPhone uses files/ itself. Apple Watch, iPad, Mac, Apple TV, HomeView and Vision Pro use
- * files/watch/, files/pad/, files/mac/, files/tv/, files/homeview/ and files/vision/. The welcome screen or
- * Settings selects one device at a time and records its model in files/device, absent for the
- * phone.
+ * The iPhone uses files/ itself. The iPhone with iOS 18, Apple Watch, iPad, Mac, Apple TV,
+ * HomeView and Vision Pro use files/phone18/, files/watch/, files/pad/, files/mac/, files/tv/,
+ * files/homeview/ and files/vision/. The welcome screen or Settings selects one device at a
+ * time and records its {@link #key} in files/device, absent for the phone.
  */
 enum Device {
     PHONE("iPhone14,7", "iPhone 14", "iPhone", "iOS", "27.2.1", "24B156", null,
@@ -159,6 +159,14 @@ enum Device {
         this.panelWidth = panelWidth;
     }
 
+    /**
+     * What names the device in files/device and in kept settings: the model, which an older
+     * iDroid wrote there, and the version too where another device has the same model.
+     */
+    String key() {
+        return model;
+    }
+
     /** What is downloaded, in all. */
     long downloadTotal() {
         if (sizes == null) return ipswSize;
@@ -167,10 +175,6 @@ enum Device {
         return n;
     }
 
-    /**
-     * Whether the device's system is iOS, a phone's or an iPad's: with SpringBoard, the apps
-     * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
-     */
     /**
      * Whether the phone's screen has a home button under it: the 16:9 screens have (the SEs,
      * the 8s), the full-screen ones do not. The aspect is the panel's, so a phone the picker
@@ -181,13 +185,27 @@ enum Device {
         return ios() && Math.abs(a - 9f / 16f) < 0.02f;
     }
 
+    /**
+     * Whether the device's system is iOS, a phone's or an iPad's: with SpringBoard, the apps
+     * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
+     */
     boolean ios() {
-        return this == PHONE || this == PAD;
+        return iphone() || this == PAD;
     }
 
     /** Whether the device is an iPhone: the phone's own controls (quick actions, picture in picture). */
     boolean iphone() {
         return this == PHONE;
+    }
+
+    /** Whether the system is of the release all of iDroid's features are made for. */
+    boolean latest() {
+        return true;
+    }
+
+    /** What the device is called beside the others: two are the same iPhone. */
+    String title() {
+        return latest() ? name : name + " (" + system + " " + version + ")";
     }
 
     /** Whether the device runs tvOS, as an Apple TV and a HomeView do. */
@@ -279,7 +297,8 @@ enum Device {
 
     /**
      * The devices in the order the guide and Settings list them: the phone, then the others
-     * from the nearest to it to the furthest.
+     * from the nearest to it to the furthest. The older iOS comes after the devices the guide
+     * shows at first (SetupActivity.FIRST).
      */
     static Device[] listed() {
         return new Device[] {PHONE, PAD, MAC, WATCH, TV, HOMEVIEW, VISION};
@@ -315,6 +334,9 @@ enum Device {
 
     /** Resolve the same physical panel for the settings preview and both guest renderers. */
     static PhoneDisplay phoneDisplay(Context c, int points, int quality) {
+        // iOS 18's UIKit marks a size no iPhone has, and its apps do not fill one: fwprep's
+        // patches for them are of iOS 27.
+        if (!current(c).latest()) points = PhoneDisplay.IPHONE_14;
         android.hardware.display.DisplayManager dm = c.getSystemService(android.hardware.display.DisplayManager.class);
         android.view.Display d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
         android.view.Display.Mode mode = d == null ? null : d.getMode();
@@ -524,7 +546,7 @@ enum Device {
      * and it instead (styles kept), and an OTA update where that is what its firmware is.
      */
     CharSequence words(CharSequence text) {
-        if (this == PHONE || text == null) return text;
+        if (iphone() || text == null) return text;
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(text);
         String[][] swaps = {{PHONE.name, name}, {PHONE.kind, kind}, {PHONE.system, system}, {"IPSW", ota() ? "OTA" : "IPSW"}};
         for (String[] swap : swaps)
@@ -661,7 +683,7 @@ enum Device {
         Device d = PHONE;
         try {
             String name = new String(Files.readAllBytes(choice(c).toPath()), StandardCharsets.UTF_8).trim();
-            for (Device x : values()) if (x.model.equals(name)) d = x;
+            for (Device x : values()) if (x.key().equals(name)) d = x;
         } catch (IOException e) {
             // no choice made: the phone
         }
@@ -677,7 +699,7 @@ enum Device {
         }
         try {
             if (d == PHONE) Files.deleteIfExists(choice(c).toPath());
-            else Files.write(choice(c).toPath(), d.model.getBytes(StandardCharsets.UTF_8));
+            else Files.write(choice(c).toPath(), d.key().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             android.util.Log.w("iDroid", "cannot keep the choice of device", e);
             return;

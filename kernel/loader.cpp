@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Modified for OpenDroid, 2026-12 (see NOTICE.md).
-
 
 #include "loader.h"
-
-#include "ios18.h"
-
 #include "loaderbounds.h"
 #include "identity.h"
 #include "isa_compat.h"
@@ -496,30 +491,6 @@ void restore_metal_compositor() {
       fatal("cache code at %#llx: %s", (unsigned long long)w.addr, strerror(errno));
 }
 
-// The same, for an iOS 18.6.1 cache: its QuartzCore's two functions sit at other addresses
-// (its own entries in fwprep's ios18CodePatches), and the words to put back are this line's
-// own, read out of that firmware. Checked before written, like the 27 addresses: a cache
-// that has neither word is not this one and stays as it is.
-void restore_metal_compositor_18() {
-  struct Word { uint64_t addr; uint32_t patched, original; };
-  static const Word kWords[] = {
-      {0x18476B7C4, 0x14098E77, 0xD503237F},  // AccelServer::renderer: b sw_renderer / pacibsp
-      {0x18488CFE4, 0xD2800000, 0xD503237F},  // CAMetalContextCreate: mov x0, #0 / pacibsp
-      {0x18488CFE8, 0xD65F03C0, 0xA9BE4FF4},  //   ret / stp x29, x30, [sp, #-0x20]!
-  };
-  for (const Word& w : kWords) {
-    auto* p = reinterpret_cast<uint32_t*>(w.addr);
-    if (!vm::range_in_guest(w.addr, 4) || (*p != w.patched && *p != w.original)) {
-      logf("ikernel: the 18 cache's QuartzCore is not the one known: the window server stays on the CPU");
-      return;
-    }
-  }
-  for (const Word& w : kWords)
-    if (*reinterpret_cast<uint32_t*>(w.addr) != w.original && !vm::write_code(w.addr, &w.original, 4))
-      fatal("cache code at %#llx: %s", (unsigned long long)w.addr, strerror(errno));
-  logf("ikernel: the 18 window server composites with Metal");
-}
-
 // The same for a cache whose patches fwprep keeps a list of its own for (a watch's: the
 // window server's two, and the face gallery left empty): fwprep wrote what its patches
 // replaced into a file beside the cache when it prepared this firmware (restoreFile in
@@ -527,7 +498,7 @@ void restore_metal_compositor_18() {
 // this process's copy of the pages. Nothing of the firmware is in ikernel for it. The file
 // must be this cache's, by the UUID in the cache's header; a root without one (prepared
 // before fwprep kept it) stays as it is, drawn on the CPU. Where the window server is kept
-// from the GPU (--gpu-not backboardd: a GPU that draws for the apps alone), the words are
+// from the GPU (--gpu-not backboardd: a GPU that draws for the apps alone), a watch's words are
 // those of fwprep's second file, which has all but the window server's (appsRestoreFile).
 // With software compositing, idroid-cpu supplies this cache's fallbacks;
 // for a phone process without Metal, idroid-cpu-apps supplies app fallbacks. idroid-always is
@@ -1325,16 +1296,12 @@ void map_shared_cache(const char* guest_dir) {
   if (g_cache_metal) {
     // An iPad's QuartzCore is the phone's, at the phone's addresses (restore_metal_compositor
     // looks before it writes). macOS has no CPU-only QuartzCore patches to undo.
-    // An iOS 18 cache is not at those addresses at all: its words come from what fwprep kept
-    // when it prepared that firmware (restoreFile, keyed by the cache's UUID), and a root
-    // whose fwprep kept none has none to put back.
-    if (kIOS18) {
-      // Never the 27 addresses here, not even for a process kept off the GPU: a cache they
-      // are not in would say so and leave the window server on the CPU.
-      if (!gpu::kept_from_here()) restore_metal_compositor_18();
-    } else if (identity::ios()) restore_metal_compositor();
+    if (identity::ios() && !identity::older()) restore_metal_compositor();
+    // needs_metal() leaves iOS's own window server out where it is kept from the GPU; the
+    // programs that are not need CAMetalContextCreate back, one of its two patches.
     else if (!identity::mac())
-      apply_cache_words(host, gpu::kept_from("backboardd") ? "idroid-restore-apps" : "idroid-restore");
+      apply_cache_words(host, gpu::kept_from("backboardd") && !identity::ios() ? "idroid-restore-apps"
+                                                                               : "idroid-restore");
   }
   // Even GPU-backed extensions send their snapshots to the CPU window server.
   if (identity::ios() && (!gpu::present() || gpu::kept_from("backboardd"))) {

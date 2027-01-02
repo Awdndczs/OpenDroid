@@ -61,7 +61,7 @@ internal fun DevicePicture(device: Device) {
     val corner by value("corner") { outline(it).corner }
     val edge by value("edge") { outline(it).edge }
     val y by value("y") { outline(it).y }
-    val notch by part(Device.PHONE)
+    val notch by part(Device.PHONE, Device.PHONE)
     val keyboard by part(Device.MAC)
     val band by part(Device.WATCH)
     val foot by part(Device.TV, Device.HOMEVIEW)

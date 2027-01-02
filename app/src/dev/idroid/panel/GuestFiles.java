@@ -93,7 +93,7 @@ final class GuestFiles {
             registry(c, root);
             return;
         }
-        if (device == Device.PHONE) MicLink.prepare(c, root.getParentFile());
+        if (device.iphone()) MicLink.prepare(c, root.getParentFile());
         copyCached(c, "assets/audio/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
         int daemons = copyCached(c, "assets/daemons/", new File(root, "usr/libexec"));
         File daemonBin = new File(root, "usr/libexec/idroid-daemon");
@@ -102,7 +102,7 @@ final class GuestFiles {
         // idroid-installd stays: it is the only process serving the root channel Sileo's
         // helper uses (/private/var/idroid/pkgd.sock), and it is what puts the helper in place.
         deleteRetiredDaemons(root, "idroid-dns", "idroid-location", "idroid-cellular");
-        if (device == Device.PHONE) {
+        if (device.iphone()) {
             // SpringBoard keeps previously published status bar overrides over a restart;
             // idroid-daemon republishes fresh data when cellular is enabled, and clearing
             // here ensures turning cellular off removes stale overrides.
@@ -129,7 +129,7 @@ final class GuestFiles {
         // fwprep job still cleans up any legacy synthetic entries from older boots.
         boolean jobsReady = daemonJobs(c, root, false,
                 device == Device.PHONE ? (islandFill ? "yes" : "no") : null,
-                device == Device.PHONE ? (lockScreen ? "yes" : "no") : null);
+                device.iphone() ? (lockScreen ? "yes" : "no") : null);
         Log.i(TAG, "guest files: the daemon jobs " + (jobsReady ? "are in" : "are NOT in")
                 + " launchd.plist (" + launchdSay(root) + ")");
         if (!jobsReady && CarPlay.enabled(c)) {

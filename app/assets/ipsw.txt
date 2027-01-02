@@ -53,6 +53,7 @@ iPhone14,5|18.6.1|22G90|9090492928|https://updates.cdn-apple.com/2025SummerFCS/f
 iPhone14,6|27.3|24C69|11307638888|https://updates.cdn-apple.com/2026FallFCS/9f33eed7-c500-4b80-930f-42c55fabede3/iPhone14,6_27.3_24C69_Restore.ipsw
 iPhone14,6|27.2.1|24B156|11104859103|https://updates.cdn-apple.com/2026FallFCS/79176c45-132f-44d8-8f2b-7d8330ece2c3/iPhone14,6_27.2.1_24B156_Restore.ipsw
 iPhone14,6|26.5|23F77|9947487152|https://updates.cdn-apple.com/2026SpringFCS/fullrestores/122-33731/399836FD-5860-474A-87B5-D1B09B5D1477/iPhone14,6_26.5_23F77_Restore.ipsw
+iPhone14,6|18.6.2|22G100|8847873997|https://updates.cdn-apple.com/2025SummerFCS/fullrestores/093-21069/96BF6917-778F-4201-A1F8-7C001CC09340/iPhone14,6_18.6.2_22G100_Restore.ipsw
 iPhone14,6|18.6.1|22G90|8847955875|https://updates.cdn-apple.com/2025SummerFCS/fullrestores/093-09470/4F0350CD-5E21-4CBB-BAD3-8E0E0BC99977/iPhone14,6_18.6.1_22G90_Restore.ipsw
 iPhone14,7|27.3|24C69|11638570565|https://updates.cdn-apple.com/2026FallFCS/316d9049-de2d-4748-8abe-9554b3ec0dbf/iPhone14,7_27.3_24C69_Restore.ipsw
 iPhone14,7|27.2.1|24B156|11435790353|https://updates.cdn-apple.com/2026FallFCS/c88fcdd7-5c0b-4f57-81f3-42fc081327fc/iPhone14,7_27.2.1_24B156_Restore.ipsw
