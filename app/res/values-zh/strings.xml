@@ -406,6 +406,14 @@
     <string name="settings_bootstrap_section">软件包环境</string>
     <string name="settings_bootstrap_status">引导环境</string>
     <string name="settings_bootstrap_layout_roothide">RootHide</string>
+    <string name="settings_bootstrap_builtin">内置引导环境</string>
+    <string name="settings_bootstrap_builtin_confirm">铺开内置的引导环境？</string>
+    <string name="settings_bootstrap_builtin_detail">把这个版本里带的 Procursus 引导环境和 Irisin 铺进 /private/var/jb，不联网</string>
+    <string name="settings_bootstrap_builtin_done">引导环境已铺好，重开系统后生效</string>
+    <string name="settings_bootstrap_builtin_start">铺开</string>
+    <string name="settings_bootstrap_builtin_there">已装好，重开系统会刷新</string>
+    <string name="settings_bootstrap_builtin_warning">客体 private/var/jb 下的内容会被替换，装在那里的软件包和插件不会保留。约 26 MB 全在安装包里，整个过程不用网。</string>
+    <string name="settings_bootstrap_builtin_working">正在铺进 /private/var/jb…</string>
     <string name="settings_bootstrap_layout_roothide_recommended">RootHide（推荐）</string>
     <string name="settings_bootstrap_layout_rootless">Rootless</string>
     <string name="settings_bootstrap_layout_rootless_deprecated">Rootless（已弃用）</string>

@@ -412,6 +412,14 @@
     <string name="settings_bootstrap_section">Package environment</string>
     <string name="settings_bootstrap_status">Bootstrap</string>
     <string name="settings_bootstrap_layout_roothide">RootHide</string>
+    <string name="settings_bootstrap_builtin">Bootstrap in the app</string>
+    <string name="settings_bootstrap_builtin_confirm">Lay out the bootstrap in the app?</string>
+    <string name="settings_bootstrap_builtin_detail">The Procursus bootstrap and Irisin this build carries go under /private/var/jb; nothing is downloaded</string>
+    <string name="settings_bootstrap_builtin_done">The bootstrap is in; restart the system to use it</string>
+    <string name="settings_bootstrap_builtin_start">Lay it out</string>
+    <string name="settings_bootstrap_builtin_there">Installed; restart the system to refresh it</string>
+    <string name="settings_bootstrap_builtin_warning">What is under private/var/jb is replaced: packages and tweaks installed there are not kept. About 26 MB comes from the APK, so this works with no network at all.</string>
+    <string name="settings_bootstrap_builtin_working">Laying it out under /private/var/jb…</string>
     <string name="settings_bootstrap_layout_roothide_recommended">RootHide (Recommended)</string>
     <string name="settings_bootstrap_layout_rootless">Rootless</string>
     <string name="settings_bootstrap_layout_rootless_deprecated">Rootless (Deprecated)</string>

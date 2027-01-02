@@ -1491,16 +1491,35 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 sileoBusy = true
                 val activity = context as? Activity
                 Thread({
-                    val put = try {
-                        GuestFiles.installSileo(context, root)
+                    var put = -1
+                    var laidOut = false
+                    try {
+                        // Sileo 的库（libzstd、liblzma）在 var/jb/usr/lib 里，没有引导环境它一进去就
+                        // 被 dyld 判死。所以点这一行时先铺内置的那套，再把 Sileo 放进去。
+                        if (!PackageBootstrap.isInstalled(root)) {
+                            val fwprep = java.io.File(context.applicationInfo.nativeLibraryDir, "libfwprep.so")
+                            val dir = PackageDownload.dir(home)
+                            if (BootstrapAssets.stage(context, dir)) {
+                                PackageBootstrap.installOrRefresh(
+                                    PackageBootstrap.archive(fwprep, dir), root, true,
+                                )
+                                laidOut = true
+                            }
+                        }
+                        put = GuestFiles.installSileo(context, root)
                     } catch (e: Exception) {
-                        -1
+                        put = -1
                     }
+                    val laid = laidOut
                     activity?.runOnUiThread {
                         sileoBusy = false
                         if (put > 0) {
                             sileoThere = true
-                            toast(context, R.string.settings_sileo_done)
+                            toast(
+                                context,
+                                if (laid) R.string.settings_sileo_done_with_bootstrap
+                                else R.string.settings_sileo_done,
+                            )
                         } else {
                             toast(context, R.string.settings_sileo_failed)
                         }
@@ -1508,11 +1527,11 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 }, "sileo-install").start()
             }
             SettingRow(
-                s(R.string.settings_rootless),
+                s(R.string.settings_bootstrap_builtin),
                 summary = when {
                     rootlessBusy != null -> rootlessBusy!!
-                    PackageBootstrap.isInstalled(root) -> s(R.string.settings_rootless_there)
-                    else -> s(R.string.settings_rootless_detail)
+                    PackageBootstrap.isInstalled(root) -> s(R.string.settings_bootstrap_builtin_there)
+                    else -> s(R.string.settings_bootstrap_builtin_detail)
                 },
             ) {
                 if (rootlessBusy != null) return@SettingRow
@@ -1521,34 +1540,24 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
             Note(s(R.string.display_next_boot))
         }
         if (rootlessAsk) MessageDialog(
-            title = s(R.string.settings_rootless_confirm),
-            body = s(R.string.settings_rootless_warning),
-            confirm = s(R.string.settings_rootless_start),
+            title = s(R.string.settings_bootstrap_builtin_confirm),
+            body = s(R.string.settings_bootstrap_builtin_warning),
+            confirm = s(R.string.settings_bootstrap_builtin_start),
             onDismiss = { rootlessAsk = false },
         ) {
             rootlessAsk = false
-            rootlessBusy = s(R.string.settings_rootless_downloading, "0%")
+            rootlessBusy = s(R.string.settings_bootstrap_builtin_working)
             val activity = context as? Activity
             Thread({
                 var why: String? = null
                 try {
+                    // Nothing is fetched: the two packages are in the APK, and this is the same
+                    // fwprep tar and PackageBootstrap step the download used to end in.
                     val fwprep = java.io.File(context.applicationInfo.nativeLibraryDir, "libfwprep.so")
                     val dir = PackageDownload.dir(home)
-                    val items = PackageDownload.items(fwprep)
-                    val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-                    PackageDownload.fetch(
-                        items,
-                        dir,
-                        PackageDownload.https("OpenDroid"),
-                        { done, total ->
-                            val percent = if (total > 0) "${done * 100 / total}%" else ""
-                            activity?.runOnUiThread {
-                                rootlessBusy = s(R.string.settings_rootless_downloading, percent)
-                            }
-                        },
-                        cancelled,
-                    )
-                    activity?.runOnUiThread { rootlessBusy = s(R.string.settings_rootless_installing) }
+                    if (!BootstrapAssets.stage(context, dir)) {
+                        throw java.io.IOException("cannot write what the app carries into " + dir)
+                    }
                     PackageBootstrap.installOrRefresh(PackageBootstrap.archive(fwprep, dir), root, true)
                 } catch (e: Exception) {
                     why = e.message ?: e.toString()
@@ -1556,13 +1565,13 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
                 activity?.runOnUiThread {
                     rootlessBusy = null
                     if (why == null) {
-                        toast(context, R.string.settings_rootless_done)
+                        toast(context, R.string.settings_bootstrap_builtin_done)
                         changed()
                     } else {
                         failed = s(R.string.settings_rootless_failed, why ?: "")
                     }
                 }
-            }, "rootless-install").start()
+            }, "bootstrap-builtin").start()
         }
         if (asking) MessageDialog(
             title = s(R.string.settings_packages_confirm),
@@ -1571,16 +1580,8 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
             onDismiss = { asking = false },
         ) {
             asking = false
-            sheets.choose(
-                s(R.string.settings_bootstrap_install_title),
-                listOf(
-                    s(R.string.settings_bootstrap_layout_roothide_recommended),
-                    s(R.string.settings_bootstrap_layout_rootless_deprecated),
-                ),
-                0,
-            ) { which ->
-                install(if (which == 0) DaemonClient.LAYOUT_ROOTHIDE else DaemonClient.LAYOUT_ROOTLESS)
-            }
+            // rootless 已弃用，不再给选项：装的就是 roothide。
+            install(DaemonClient.LAYOUT_ROOTHIDE)
         }
         failed?.let { why ->
             MessageDialog(

@@ -80,6 +80,7 @@
     <string name="settings_sileo">Sileo</string>
     <string name="settings_sileo_detail">Put the Sileo this build carries into /private/var/jb/Applications; it does not wait for Irisin, and the icon is there after the next restart</string>
     <string name="settings_sileo_done">Sileo is in the system</string>
+    <string name="settings_sileo_done_with_bootstrap">The bootstrap is laid out and Sileo is in; restart the system, then open Sileo</string>
     <string name="settings_sileo_failed">Sileo could not be put in the system</string>
     <string name="settings_sileo_need_bootstrap">Needs the Irisin bootstrap first</string>
     <string name="settings_sileo_there">In the system</string>

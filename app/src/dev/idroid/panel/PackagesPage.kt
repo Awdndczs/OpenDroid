@@ -110,15 +110,10 @@ internal class PackagesPage(a: SettingsActivity) : SettingsPage(a) {
         val install = action(R.string.settings_bootstrap_install, NAMES, onClick = ::install)
         if (tv) return listOf(Section(listOf(install), footer = text(R.string.settings_bootstrap_install_message_tv)))
         return listOf(
+            // rootless 已弃用，这里只有 roothide：不再给一个装上去就要重装的选项。
             Section(
-                listOf(
-                    layout(R.string.settings_bootstrap_layout_roothide_recommended, DaemonClient.LAYOUT_ROOTHIDE),
-                    layout(R.string.settings_bootstrap_layout_rootless_deprecated, DaemonClient.LAYOUT_ROOTLESS),
-                ),
-                footer = text(
-                    if (layout == DaemonClient.LAYOUT_ROOTLESS) R.string.settings_bootstrap_rootless_warning
-                    else R.string.settings_bootstrap_install_message,
-                ),
+                listOf(layout(R.string.settings_bootstrap_layout_roothide_recommended, DaemonClient.LAYOUT_ROOTHIDE)),
+                footer = text(R.string.settings_bootstrap_install_message),
             ),
             Section(listOf(
                 SwitchItem(text(R.string.settings_bootstrap_also_owngoal), ownGoal) { ownGoal = it; a.changed() },

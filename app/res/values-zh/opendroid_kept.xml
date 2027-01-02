@@ -79,6 +79,7 @@
     <string name="settings_sileo">Sileo</string>
     <string name="settings_sileo_detail">把这个版本里带的 Sileo 放进客体的 /private/var/jb/Applications；不用等 Irisin，重开系统后桌面上就有图标</string>
     <string name="settings_sileo_done">Sileo 已经放进客体</string>
+    <string name="settings_sileo_done_with_bootstrap">引导环境已铺好、Sileo 也放进去了，重开系统后再打开 Sileo</string>
     <string name="settings_sileo_failed">Sileo 没能放进客体</string>
     <string name="settings_sileo_need_bootstrap">先装 Irisin 引导环境</string>
     <string name="settings_sileo_there">已在客体里</string>
