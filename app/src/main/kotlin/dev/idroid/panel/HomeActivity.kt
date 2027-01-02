@@ -834,7 +834,7 @@ private fun readWait(context: Context, metered: Boolean): Wait {
                     R.string.firmware_speed,
                     Setup.bytes(status.speed.toLong()),
                     Setup.duration(context, ((whole - done) / status.speed).toLong()),
-                )
+                ) + if (status.open > 0) " · " + context.getString(R.string.firmware_connections_live, status.open) else ""
             FirmwareDownload.Phase.WAITING -> {
                 detail = context.getString(R.string.firmware_waiting, status.retryIn)
                 tone = 1

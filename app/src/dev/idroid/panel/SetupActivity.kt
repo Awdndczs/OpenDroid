@@ -952,7 +952,10 @@ class SetupActivity : ScreenActivity() {
                 else getString(
                     R.string.firmware_speed, Setup.bytes(s.speed.toLong()),
                     Setup.duration(this, ((FirmwareDownload.total(this) - s.have) / s.speed).toLong()),
-                )
+                ).let { line ->
+                    val open = FirmwareDownload.status.open
+                    if (open > 0) line.toString() + " · " + getString(R.string.firmware_connections_live, open) else line
+                }
             FirmwareDownload.Phase.WAITING -> if (s.forWifi) Setup.waitingForWifi(this)
                 else getString(R.string.firmware_waiting, s.retryIn)
             FirmwareDownload.Phase.VERIFYING -> getString(R.string.firmware_verifying)

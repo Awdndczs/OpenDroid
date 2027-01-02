@@ -61,6 +61,7 @@ final class FirmwareDownload {
         volatile Phase phase = Phase.IDLE;
         volatile long done;
         volatile double speed;     // bytes a second, smoothed
+        volatile int open;         // ranges under way: the connections on screen, the count chosen
         volatile int retryIn;      // seconds, while WAITING
         volatile boolean metered;  // while WAITING: for a network that is not metered
         volatile String error;     // while FAILED
@@ -69,8 +70,12 @@ final class FirmwareDownload {
 
     static final Status status = new Status();
 
-    /** A member is fetched in chunks of this size; a stopped download loses at most the chunks under way. */
+    /** A member is fetched in chunks of about this size when nothing on the storage says otherwise. */
     private static final long CHUNK = 32L << 20;
+    /** The share of a member one connection takes: never less than this, nor more. */
+    private static final long MIN_SHARE = 1L << 20, MAX_SHARE = 64L << 20;
+    /** What the member under way is split into: what one connection fetches. Set per member. */
+    private long chunk = CHUNK;
 
     private final Context context;
     private final Device device;  // whose firmware this downloads
@@ -140,22 +145,53 @@ final class FirmwareDownload {
         return new File(file(c, member).getPath() + ".part.chunks");
     }
 
-    private static long chunkSize(long size, int i) {
-        return Math.min(size, (i + 1) * CHUNK) - i * CHUNK;
+    /** What one connection's share of the member is: the size the .part was split with. */
+    private static File share(Context c, String member) {
+        return new File(file(c, member).getPath() + ".part.share");
+    }
+
+    /**
+     * The share a .part under way was written with, or 0 when nothing says: a download started by
+     * an earlier build is split at {@link #CHUNK}, and one this build starts writes its own.
+     */
+    private static long storedShare(Context c, String member) {
+        File f = share(c, member);
+        if (!f.isFile()) return 0;
+        try {
+            long n = Long.parseLong(new String(readAll(f), StandardCharsets.US_ASCII).trim());
+            return n > 0 ? n : 0;
+        } catch (IOException | RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** The share of a member this download gives each connection: so that all of them have work. */
+    private long shareOf(long size) {
+        long share = (size + rangeConnections - 1) / rangeConnections;
+        return Math.max(MIN_SHARE, Math.min(MAX_SHARE, Math.max(1, Math.min(size, share))));
+    }
+
+    private static long chunkSize(long size, long chunk, int i) {
+        return Math.min(size, (i + 1) * chunk) - i * chunk;
+    }
+
+    private static int chunkCount(long size, long chunk) {
+        return (int) ((size + chunk - 1) / chunk);
     }
 
     /**
      * How many bytes, from its start, of each chunk of the member's .part are there. A .part
      * without a list is one an earlier build wrote from its start, as far as its length.
      */
-    private static long[] chunksGot(Context c, String member, long size) throws Failed {
+    private static long[] chunksGot(Context c, String member, long size, long chunk) throws Failed {
         File part = part(c, member), list = chunks(c, member);
-        long[] got = new long[(int) ((size + CHUNK - 1) / CHUNK)];
+        long[] got = new long[chunkCount(size, chunk)];
         if (!part.exists()) return got;
         long have = part.length();
         if (have > size) return got;  // not this member's
         if (!list.exists()) {
-            for (int i = 0; i < got.length; i++) got[i] = Math.max(0, Math.min(chunkSize(size, i), have - i * CHUNK));
+            for (int i = 0; i < got.length; i++)
+                got[i] = Math.max(0, Math.min(chunkSize(size, chunk, i), have - i * chunk));
             return got;
         }
         String text;
@@ -174,10 +210,10 @@ final class FirmwareDownload {
                 int plus = line.indexOf('+');
                 int i = Integer.parseInt(plus < 0 ? line : line.substring(0, plus));
                 if (i < 0 || i >= got.length) continue;
-                long n = plus < 0 ? chunkSize(size, i) : Long.parseLong(line.substring(plus + 1));
-                if (n >= 0 && n <= chunkSize(size, i)) {
+                long n = plus < 0 ? chunkSize(size, chunk, i) : Long.parseLong(line.substring(plus + 1));
+                if (n >= 0 && n <= chunkSize(size, chunk, i)) {
                     // A progress record cannot vouch for bytes past the end of a truncated part.
-                    got[i] = Math.max(got[i], Math.min(n, have - i * CHUNK));
+                    got[i] = Math.max(got[i], Math.min(n, have - i * chunk));
                 }
             } catch (NumberFormatException e) {
                 // not a line of this format: ignored
@@ -195,7 +231,8 @@ final class FirmwareDownload {
     /** A failed read can leave files to discard even when no bytes can be counted. */
     static boolean hasDownload(Context c) {
         for (String m : Device.current(c).members)
-            if (file(c, m).exists() || part(c, m).exists() || chunks(c, m).exists()) return true;
+            if (file(c, m).exists() || part(c, m).exists() || chunks(c, m).exists() || share(c, m).exists())
+                return true;
         return false;
     }
 
@@ -216,7 +253,8 @@ final class FirmwareDownload {
             String m = members[i];
             long size = sizes[i];
             try {
-                n += file(c, m).exists() ? size : bytes(chunksGot(c, m, size));
+                long chunk = storedShare(c, m);
+                n += file(c, m).exists() ? size : bytes(chunksGot(c, m, size, chunk == 0 ? CHUNK : chunk));
             } catch (Failed unreadable) {
                 // Only count known progress here. The download reports the failure.
             }
@@ -235,7 +273,8 @@ final class FirmwareDownload {
         File list = chunks(c, member);
         File part = part(c, member);
         boolean deleted = true;
-        for (File f : new File[] {part, new File(part.getPath() + ".inflated"), list, new File(list.getPath() + ".new"), file(c, member)}) {
+        for (File f : new File[] {part, new File(part.getPath() + ".inflated"), list, new File(list.getPath() + ".new"),
+                share(c, member), file(c, member)}) {
             if (!f.delete() && f.exists()) {
                 Log.w(TAG, "cannot delete " + f);
                 deleted = false;
@@ -256,6 +295,19 @@ final class FirmwareDownload {
             open = connections.toArray(new HttpURLConnection[0]);
         }
         for (HttpURLConnection c : open) c.disconnect();
+        status.open = 0;
+    }
+
+    /** On the set that stop() disconnects, and on the status as the count the screen shows. */
+    private void track(HttpURLConnection c) {
+        connections.add(c);
+        status.open = connections.size();
+    }
+
+    private void untrack(HttpURLConnection c) {
+        connections.remove(c);
+        status.open = connections.size();
+        c.disconnect();
     }
 
     private static synchronized void addDone(long n) {
@@ -286,6 +338,7 @@ final class FirmwareDownload {
         status.error = null;
         status.noSpace = false;
         status.speed = 0;
+        status.open = 0;
         status.done = have(context);
         int wait = 2;
         while (true) {
@@ -628,8 +681,7 @@ final class FirmwareDownload {
                         }
                     }
                 } finally {
-                    connections.remove(c);
-                    c.disconnect();
+                    untrack(c);
                 }
                 if (have != m.compressedSize)
                     throw new IOException(m.name + ": connection ended early (" + have + "/" + m.compressedSize + ")");
@@ -681,7 +733,21 @@ final class FirmwareDownload {
             throw new Failed("deflated member of " + m.size + " bytes", false);
         File part = part(context, m.name), whole = file(context, m.name), list = chunks(context, m.name);
         long size = m.compressedSize;
-        long[] got = chunksGot(context, m.name, size);
+        // The share of it each connection takes: this build's, so that `rangeConnections` of them
+        // all have work — a member split in 32 MiB chunks never gave a 256 setting more than a
+        // hundred and something — or the one a .part under way was already written with.
+        chunk = storedShare(context, m.name);
+        if (chunk == 0) {
+            chunk = shareOf(size);
+            File note = share(context, m.name);
+            File next = new File(note.getPath() + ".new");
+            try (FileOutputStream o = new FileOutputStream(next)) {
+                o.write(Long.toString(chunk).getBytes(StandardCharsets.US_ASCII));
+                o.getFD().sync();
+            }
+            if (!next.renameTo(note)) throw new IOException("cannot rename " + next);
+        }
+        long[] got = chunksGot(context, m.name, size, chunk);
         long have = bytes(got);
         if (have == 0) {  // nothing of it, or not this member's
             part.delete();
@@ -692,8 +758,10 @@ final class FirmwareDownload {
             throw new Failed("not enough free storage", true);
         if (have < size) {
             List<Integer> todo = new ArrayList<>();
-            for (int i = 0; i < got.length; i++) if (got[i] < chunkSize(size, i)) todo.add(i);
+            for (int i = 0; i < got.length; i++) if (got[i] < chunkSize(size, chunk, i)) todo.add(i);
             status.phase = Phase.DOWNLOADING;
+            Log.i(TAG, "firmware: " + m.name + ": " + got.length + " chunks of " + chunk
+                    + " bytes, " + Math.min(rangeConnections, todo.size()) + " connections");
             if (!list.exists() || part.length() < size) {
                 // Also replace a stale list before extending a short file: otherwise
                 // a second interruption would count the new zero-filled tail as data.
@@ -703,7 +771,7 @@ final class FirmwareDownload {
                 // there whole or not at all.
                 StringBuilder b = new StringBuilder();
                 for (int i = 0; i < got.length; i++)
-                    if (got[i] == chunkSize(size, i)) b.append(i).append('\n');
+                    if (got[i] == chunkSize(size, chunk, i)) b.append(i).append('\n');
                     else if (got[i] > 0) b.append(i).append('+').append(got[i]).append('\n');
                 File next = new File(list.getPath() + ".new");
                 try (FileOutputStream o = new FileOutputStream(next)) {
@@ -731,6 +799,7 @@ final class FirmwareDownload {
                 inflated.delete();
                 part.delete();
                 list.delete();
+                share(context, m.name).delete();
                 status.done = have(context);
                 throw corrupt;
             } catch (IOException e) {
@@ -743,16 +812,19 @@ final class FirmwareDownload {
             }
             part.delete();
             list.delete();
+            share(context, m.name).delete();
             Log.i(TAG, "firmware: " + m.name + " downloaded");
             return;
         } else if (m.crc != NO_CRC && crc(part) != m.crc) {
             addDone(-part.length());
             part.delete();
             list.delete();
+            share(context, m.name).delete();
             throw new IOException(m.name + ": wrong checksum, downloading it again");
         }
         if (!part.renameTo(whole)) throw new Failed("cannot rename " + part, false);
         list.delete();
+        share(context, m.name).delete();
         Log.i(TAG, "firmware: " + m.name + " downloaded");
     }
 
@@ -769,7 +841,7 @@ final class FirmwareDownload {
         int n = Math.min(rangeConnections, todo.size());
         Thread[] workers = new Thread[n];
         for (int w = 0; w < n; w++) {
-            workers[w] = new Thread(() -> {
+            workers[w] = new Thread(null, () -> {
                 // One heap buffer per worker, shared by its HTTP reads and positional writes.
                 // Many ranges at once means many buffers: the widest setting keeps half as much
                 // for each, which still fills a network's worth from a phone.
@@ -809,7 +881,7 @@ final class FirmwareDownload {
                 } catch (RuntimeException e) {
                     if (failure.compareAndSet(null, new IOException(e))) disconnectAll();
                 }
-            }, "iDroid-firmware-" + w);
+            }, "iDroid-firmware-" + w, 256 << 10);
             workers[w].start();
         }
         // The speed, as the workers go.
@@ -842,7 +914,7 @@ final class FirmwareDownload {
     private void fetchChunk(Member m, int i, long[] got, FileChannel out, FileOutputStream log, ByteBuffer buf,
                             AtomicReference<IOException> failure) throws IOException {
         long start = got[i];
-        long from = i * CHUNK, to = Math.min(m.compressedSize, from + CHUNK), at = from + start;
+        long from = i * chunk, to = Math.min(m.compressedSize, from + chunk), at = from + start;
         if (at >= to) return;
         // No request once the download has stopped or another chunk failed.
         if (stopped) throw new Stopped();
@@ -861,8 +933,7 @@ final class FirmwareDownload {
                     addDone(n);
                 }
             } finally {
-                connections.remove(c);
-                c.disconnect();
+                untrack(c);
             }
             if (stopped) throw new Stopped();
             if (failure.get() == null && at < to) throw new IOException("the connection ended early");
@@ -955,8 +1026,7 @@ final class FirmwareDownload {
         try (InputStream in = c.getInputStream()) {
             return FirmwareRange.metadata(in, count, deadlineNanos);
         } finally {
-            connections.remove(c);
-            c.disconnect();
+            untrack(c);
         }
     }
 
@@ -973,9 +1043,9 @@ final class FirmwareDownload {
         int read = FirmwareRange.remainingTimeoutMs(readTimeoutMs, deadlineNanos, now);
         String rangeHeader = FirmwareRange.requestHeader(from, to);
         HttpURLConnection c = (HttpURLConnection) new URL(device.ipswUrl).openConnection();
-        connections.add(c);
+        track(c);
         if (stopped) {  // stop() ran before the connection was in the set
-            connections.remove(c);
+            untrack(c);
             throw new Stopped();
         }
         c.setConnectTimeout(connect);
@@ -1003,8 +1073,7 @@ final class FirmwareDownload {
             if (etag == null) etag = FirmwareRange.strongETag(headers);
             return c;
         } catch (IOException e) {
-            connections.remove(c);
-            c.disconnect();
+            untrack(c);
             if (code == 501 && from < 0 && device.ipswSize >= -from)
                 return open(device.ipswSize + from, device.ipswSize - 1);
             throw e;

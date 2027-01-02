@@ -231,7 +231,8 @@
     <string name="settings_cat_about">About and updates</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_download_connections">Download connections</string>
-    <string name="firmware_connections_hint">Use one connection where the download is slow or keeps breaking off.</string>
+    <string name="firmware_connections_live">%1$d connections</string>
+    <string name="firmware_connections_hint">As many ranges are fetched at once as this says: the member is split to fit.</string>
     <string name="settings_download_connections_one">1 connection</string>
     <string name="settings_download_connections_many">%1$d connections</string>
     <string name="settings_device_switch">Switch to %1$s?</string>
