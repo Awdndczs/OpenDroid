@@ -4,10 +4,13 @@
 package dev.idroid.panel
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -155,39 +158,49 @@ internal fun AlertButtons(buttons: List<GlassDialogButton>, onDone: () -> Unit) 
     Spacer(Modifier.height(18.dp))
     // Ordinary ones first, so the main one sits where the thumb is.
     val ordered = buttons.sortedBy { it.priority == 1 }
-    ordered.forEach { button ->
-        val main = button.priority == 1
-        val danger = button.priority == 2
-        val fill = when {
-            danger -> MiuixTheme.colorScheme.error
-            main -> MiuixTheme.colorScheme.primary
-            else -> MiuixTheme.colorScheme.surfaceContainerHigh
+    // Two buttons sit side by side as the system's alerts do: Cancel on the left, the one that
+    // does something on the right. Anything else stacks, a pill to a row.
+    if (ordered.size == 2) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ordered.forEach { button -> AlertPill(button, Modifier.weight(1f), onDone) }
         }
-        val ink = when {
-            danger -> MiuixTheme.colorScheme.onError
-            main -> MiuixTheme.colorScheme.onPrimary
-            else -> MiuixTheme.colorScheme.onSurface
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(fill)
-                .clickable {
-                    onDone()
-                    button.onClick.run()
-                }
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                button.text,
-                style = MiuixTheme.textStyles.button.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                color = ink,
-                textAlign = TextAlign.Center,
-            )
-        }
+    } else {
+        ordered.forEach { button -> AlertPill(button, Modifier.fillMaxWidth(), onDone) }
+    }
+}
+
+@Composable
+private fun AlertPill(button: GlassDialogButton, modifier: Modifier, onDone: () -> Unit) {
+    val main = button.priority == 1
+    val danger = button.priority == 2
+    val fill = when {
+        danger -> MiuixTheme.colorScheme.error
+        main -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.surfaceContainerHigh
+    }
+    val ink = when {
+        danger -> MiuixTheme.colorScheme.onError
+        main -> MiuixTheme.colorScheme.onPrimary
+        else -> MiuixTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(fill)
+            .clickable {
+                onDone()
+                button.onClick.run()
+            }
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            button.text,
+            style = MiuixTheme.textStyles.button.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            color = ink,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -203,8 +216,18 @@ internal fun GlassDialogOverlay(model: GlassDialogModel, onClose: () -> Unit) {
     BackHandler(enabled = model.cancelable) { dismiss() }
     var shown by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
-    val scale by animateFloatAsState(if (shown) 1f else 0.92f, tween(180), label = "alertScale")
-    val fade by animateFloatAsState(if (shown) 1f else 0f, tween(140), label = "alertFade")
+    // As the system puts an alert up: it comes in a little larger and settles, over a dimming that
+    // is already there — 220 ms easing out, no bounce and nothing that shrinks away from the finger.
+    val scale = animateFloatAsState(
+        if (shown) 1f else 1.18f,
+        tween(220, easing = FastOutSlowInEasing),
+        label = "alertScale",
+    ).value
+    val fade = animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(200, easing = LinearOutSlowInEasing),
+        label = "alertFade",
+    ).value
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
             Modifier

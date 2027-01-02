@@ -177,7 +177,9 @@ class HomeActivity : ComponentActivity() {
         // 但系统的对话框不先压上来：先摆一张卡片说明白每一项是干什么用的，点了才问。
         // 只问第一回：拒了就是用户答过了，之后靠设置里的权限行补，不再每次启动弹。
         if (!StartPermissions.asked(this)) {
-            permissionsNotePending = true
+            // 权限已经全在系统里了（换机恢复、或者用户自己给过），就没有要解释的东西，也不再问。
+            if (StartPermissions.wanted(this).isEmpty()) StartPermissions.markAsked(this)
+            else permissionsNotePending = true
         } else if (!atWelcome()) {
             // 老用户补定位：Wi-Fi 名字和邻居列表要它。
             askForNearbyWifi()
