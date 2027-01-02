@@ -1592,6 +1592,7 @@ internal fun AdvancedPage(context: Context, sheets: Sheets, changed: () -> Unit)
             MessageDialog(
                 title = s(R.string.settings_bootstrap_install_failed_title),
                 body = s(R.string.settings_bootstrap_install_failed, why),
+                copy = true,
                 onDismiss = { failed = null },
             )
         }

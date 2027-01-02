@@ -5,6 +5,8 @@
     <string name="cellular_status_revoked">On, permission missing. Tap to turn off.</string>
     <string name="clip_detail">Transfer plain text through iDroid Assistant</string>
     <string name="crashes_detail">View process names, signals and counts on this device</string>
+    <string name="dialog_copy">Copy</string>
+    <string name="dialog_copied">Copied</string>
     <string name="device_unsupported">This device cannot run iOS.</string>
     <string name="display_next_boot">Applies at the next iPhone boot.</string>
     <string name="exit_detail">Preview a local summary without logs or screenshots</string>

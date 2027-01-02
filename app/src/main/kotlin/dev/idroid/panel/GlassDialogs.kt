@@ -335,20 +335,45 @@ internal fun MessageDialog(
     body: String,
     confirm: String? = null,
     danger: Boolean = false,
+    copy: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (() -> Unit)? = null,
 ) {
     val sheets = LocalSheets.current
-    DisposableEffect(title, body, confirm, danger) {
+    DisposableEffect(title, body, confirm, danger, copy) {
         sheets.show(
             content = {
                 title?.let { AlertTitle(it) }
                 AlertBody(body)
-                AlertButtons(messageButtons(confirm, danger, onConfirm)) { onDismiss() }
+                val buttons = messageButtons(confirm, danger, onConfirm).toMutableList()
+                // The failures that come here are long: a URLError carries the whole URL and its
+                // parameters, and those are what a bug report needs. Copy them, whole.
+                if (copy) buttons.add(
+                    0,
+                    GlassDialogButton(
+                        appContext.getString(R.string.dialog_copy),
+                        0,
+                        Runnable { copyToClipboard(listOfNotNull(title, body).joinToString("\n\n")) },
+                    ),
+                )
+                AlertButtons(buttons) { onDismiss() }
             },
             onDismiss = onDismiss,
         )
         onDispose { sheets.hide() }
+    }
+}
+
+/** Puts text on the clipboard: what these dialogs show is too long to select by hand. */
+internal fun copyToClipboard(text: String) {
+    val manager = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager ?: return
+    manager.setPrimaryClip(android.content.ClipData.newPlainText("OpenDroid", text))
+    // Android 13 and later show their own copy confirmation over the app.
+    if (android.os.Build.VERSION.SDK_INT < 33) {
+        android.widget.Toast.makeText(
+            appContext, R.string.dialog_copied, android.widget.Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 

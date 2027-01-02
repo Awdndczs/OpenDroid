@@ -4,6 +4,8 @@
     <string name="cellular_status_revoked">已开启，缺少电话权限。点按关闭。</string>
     <string name="clip_detail">通过 OpenDroid 助手传递纯文本</string>
     <string name="crashes_detail">仅在本机查看进程名、信号和次数</string>
+    <string name="dialog_copy">复制</string>
+    <string name="dialog_copied">已复制</string>
     <string name="device_unsupported">这台设备无法运行 iOS。</string>
     <string name="display_next_boot">下次在 iPhone 上启动时生效。</string>
     <string name="exit_detail">预览本地摘要，不含日志和截图</string>
