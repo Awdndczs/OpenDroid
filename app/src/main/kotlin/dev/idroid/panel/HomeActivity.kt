@@ -11,7 +11,12 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clipToBounds
 import kotlin.math.abs
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -255,6 +260,18 @@ private sealed interface Route {
     data class Download(val install: Instances.Instance) : Route
 }
 
+/**
+ * How deep a page is: a page the one before it opened comes in from the right edge, and going
+ * back takes it off the same edge, as the settings' pages do.
+ */
+private fun depth(route: Route): Int = when (route) {
+    Route.Devices, Route.Welcome -> 0
+    Route.PickKind -> 1
+    is Route.PickModel -> 2
+    is Route.PickVersion -> 3
+    is Route.Download -> 4
+}
+
 /** The kinds in the order the add page lists them. */
 internal val KINDS = listOf(Device.PHONE, Device.PAD, Device.MAC, Device.WATCH, Device.TV, Device.VISION, Device.HOMEVIEW)
 
@@ -342,7 +359,23 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
         CompositionLocalProvider(LocalGlassEnv provides glassEnv) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             Box(Modifier.fillMaxSize().layerBackdrop(paper, recordKey = dark)) { Wallpaper(dark) }
-            when (val r = route) {
+            AnimatedContent(
+                targetState = route,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val forward = depth(targetState) > depth(initialState)
+                    val slide = tween<IntOffset>(durationMillis = 300)
+                    if (forward) {
+                        (slideInHorizontally(slide) { it } + fadeIn(tween(200))) togetherWith
+                            slideOutHorizontally(slide) { -it / 5 }
+                    } else {
+                        (slideInHorizontally(slide) { -it / 5 } + fadeIn(tween(200))) togetherWith
+                            slideOutHorizontally(slide) { it }
+                    }
+                },
+                label = "homePage",
+            ) { r ->
+            when (r) {
                 Route.Devices -> Box(
                     Modifier
                         .fillMaxSize()
@@ -416,6 +449,7 @@ private fun Home(refresh: Int, jump: Int = 0, overlay: @Composable () -> Unit = 
                         listTick++
                     },
                 )
+            }
             }
         }
 
@@ -616,14 +650,16 @@ private fun DeviceCard(install: Instances.Instance, dark: Boolean, onClick: () -
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            installName(install),
+            // The card says what it is, not which model: “iPhone”, with “iOS” under it. The model
+            // and the version are the settings' to tell apart two of them.
+            kind.name,
             style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
         )
         Text(
-            installSystem(install),
+            kind.system,
             style = MiuixTheme.textStyles.footnote2,
             color = MiuixTheme.colorScheme.onSurfaceSecondary,
             maxLines = 1,

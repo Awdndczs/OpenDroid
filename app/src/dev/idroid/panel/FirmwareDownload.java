@@ -87,6 +87,8 @@ final class FirmwareDownload {
     private final boolean anyNetwork;
     private volatile boolean stopped;
     private volatile boolean timedOut;
+    /** The count changed while a member was under way: the ranges stop, and it starts again split. */
+    private volatile boolean resplit;
     private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new HashSet<>());
     private String etag;
 
@@ -165,9 +167,18 @@ final class FirmwareDownload {
         }
     }
 
+    /**
+     * How many ranges this download runs at once: the count chosen now, not the one it was
+     * started with — a setting changed under a running download takes effect at the next
+     * member, or at the next resume of this one, which is split again to fit it.
+     */
+    private int connections() {
+        return context == null ? rangeConnections : FirmwareConnectionChooser.get(context);
+    }
+
     /** The share of a member this download gives each connection: so that all of them have work. */
-    private long shareOf(long size) {
-        long share = (size + rangeConnections - 1) / rangeConnections;
+    private long shareOf(long size, int connections) {
+        long share = (size + connections - 1) / connections;
         return Math.max(MIN_SHARE, Math.min(MAX_SHARE, Math.max(1, Math.min(size, share))));
     }
 
@@ -177,6 +188,53 @@ final class FirmwareDownload {
 
     private static int chunkCount(long size, long chunk) {
         return (int) ((size + chunk - 1) / chunk);
+    }
+
+    /**
+     * Writes the member's progress in `to` sized chunks out of the log of `from` sized ones. The
+     * bytes are already where they go in the .part; only the record of what is there changes.
+     */
+    private static void resplit(Context c, String member, long size, long from, long to) throws Failed {
+        long[] old = chunksGot(c, member, size, from);
+        List<long[]> spans = new ArrayList<>();   // {start, end} of what is on the storage
+        for (int i = 0; i < old.length; i++) {
+            if (old[i] <= 0) continue;
+            long start = i * from, end = start + old[i];
+            if (!spans.isEmpty() && spans.get(spans.size() - 1)[1] == start) {
+                spans.get(spans.size() - 1)[1] = end;
+            } else {
+                spans.add(new long[] {start, end});
+            }
+        }
+        StringBuilder b = new StringBuilder();
+        for (int j = 0, n = chunkCount(size, to); j < n; j++) {
+            long start = j * to, whole = chunkSize(size, to, j);
+            long got = coveredTo(spans, start, start + whole);
+            if (got >= whole) b.append(j).append('\n');
+            else if (got > 0) b.append(j).append('+').append(got).append('\n');
+        }
+        File list = chunks(c, member), next = new File(list.getPath() + ".new");
+        try (FileOutputStream o = new FileOutputStream(next)) {
+            o.write(b.toString().getBytes(StandardCharsets.US_ASCII));
+            o.getFD().sync();
+        } catch (IOException e) {
+            Failed failure = new Failed("cannot write the chunks of " + member, isNoSpace(e));
+            failure.initCause(e);
+            throw failure;
+        }
+        if (!next.renameTo(list)) throw new Failed("cannot rename " + next, false);
+    }
+
+    /** How many bytes of [from, to) are on the storage before the first hole. */
+    private static long coveredTo(List<long[]> spans, long from, long to) {
+        long at = from;
+        for (long[] s : spans) {
+            if (s[1] <= at) continue;
+            if (s[0] > at) break;
+            at = Math.min(to, s[1]);
+            if (at >= to) break;
+        }
+        return at - from;
     }
 
     /**
@@ -316,6 +374,9 @@ final class FirmwareDownload {
 
     private static final class Stopped extends IOException { }
 
+    /** The count changed under the download: it goes on, split the new way, where it stopped. */
+    private static final class Resplit extends IOException { }
+
     /** A download that trying again would not mend. */
     private static final class Failed extends IOException {
         final boolean noSpace;
@@ -357,6 +418,9 @@ final class FirmwareDownload {
             } catch (Stopped e) {
                 status.phase = Phase.PAUSED;
                 return;
+            } catch (Resplit e) {
+                status.speed = 0;   // the count changed: on at once, in ranges that fit it
+                wait = 2;
             } catch (Failed e) {
                 Log.e(TAG, "firmware download failed", e);
                 status.error = e.getMessage();
@@ -733,12 +797,19 @@ final class FirmwareDownload {
             throw new Failed("deflated member of " + m.size + " bytes", false);
         File part = part(context, m.name), whole = file(context, m.name), list = chunks(context, m.name);
         long size = m.compressedSize;
-        // The share of it each connection takes: this build's, so that `rangeConnections` of them
-        // all have work — a member split in 32 MiB chunks never gave a 256 setting more than a
-        // hundred and something — or the one a .part under way was already written with.
-        chunk = storedShare(context, m.name);
-        if (chunk == 0) {
-            chunk = shareOf(size);
+        // The share of it each connection takes: this build's, so that the count set now has
+        // that many ranges to run at once — a member split in 32 MiB chunks never gave a 256
+        // setting more than a hundred and something. A .part under way from a count that has
+        // since changed is split again to fit the new one, keeping what it already has; one from
+        // an earlier build has no note of its split, and is taken to be in 32 MiB chunks.
+        long was = storedShare(context, m.name);
+        long had = was != 0 ? was : (part.exists() && list.exists() ? CHUNK : 0);
+        chunk = shareOf(size, connections());
+        if (had != 0 && had != chunk && part.exists()) {
+            resplit(context, m.name, size, had, chunk);
+            Log.i(TAG, "firmware: " + m.name + ": split " + had + " -> " + chunk + " bytes a chunk");
+        }
+        if (was != chunk) {
             File note = share(context, m.name);
             File next = new File(note.getPath() + ".new");
             try (FileOutputStream o = new FileOutputStream(next)) {
@@ -761,7 +832,7 @@ final class FirmwareDownload {
             for (int i = 0; i < got.length; i++) if (got[i] < chunkSize(size, chunk, i)) todo.add(i);
             status.phase = Phase.DOWNLOADING;
             Log.i(TAG, "firmware: " + m.name + ": " + got.length + " chunks of " + chunk
-                    + " bytes, " + Math.min(rangeConnections, todo.size()) + " connections");
+                    + " bytes, " + Math.min(connections(), todo.size()) + " connections");
             if (!list.exists() || part.length() < size) {
                 // Also replace a stale list before extending a short file: otherwise
                 // a second interruption would count the new zero-filled tail as data.
@@ -838,18 +909,20 @@ final class FirmwareDownload {
             throws IOException {
         AtomicInteger next = new AtomicInteger();
         AtomicReference<IOException> failure = new AtomicReference<>();
-        int n = Math.min(rangeConnections, todo.size());
+        resplit = false;
+        int count = connections();
+        int n = Math.min(count, todo.size());
         Thread[] workers = new Thread[n];
         for (int w = 0; w < n; w++) {
             workers[w] = new Thread(null, () -> {
                 // One heap buffer per worker, shared by its HTTP reads and positional writes.
                 // Many ranges at once means many buffers: the widest setting keeps half as much
                 // for each, which still fills a network's worth from a phone.
-                ByteBuffer buf = ByteBuffer.allocate(rangeConnections > 32 ? (64 << 10) : (128 << 10));
+                ByteBuffer buf = ByteBuffer.allocate(count > 32 ? (64 << 10) : (128 << 10));
                 try {
                     for (int k; (k = next.getAndIncrement()) < todo.size(); ) {
                         if (stopped) throw new Stopped();
-                        if (failure.get() != null) return;
+                        if (resplit || failure.get() != null) return;
                         int i = todo.get(k);
                         // A connection that breaks is tried again here a few times, before the
                         // whole download stops and waits (run()).
@@ -860,13 +933,14 @@ final class FirmwareDownload {
                             } catch (Stopped | Failed e) {
                                 throw e;
                             } catch (IOException e) {
+                                if (resplit) return;
                                 if (attempt == 3 || failure.get() != null) throw e;
                                 Log.w(TAG, "firmware chunk " + i + " of " + m.name + ": " + e + "; again");
                                 // The wait ends early when the download stops or another chunk fails.
                                 for (long until = System.nanoTime() + attempt * 1_000_000_000L;
                                      System.nanoTime() < until; ) {
                                     if (stopped) throw new Stopped();
-                                    if (failure.get() != null) return;
+                                    if (resplit || failure.get() != null) return;
                                     try {
                                         Thread.sleep(50);
                                     } catch (InterruptedException x) {
@@ -893,6 +967,12 @@ final class FirmwareDownload {
                 } catch (InterruptedException e) {
                     stop();
                 }
+                // A count changed while this member is under way: its ranges are ended here so
+                // that it starts again at once, split the new way, rather than at its end.
+                if (!resplit && !stopped && connections() != count) {
+                    resplit = true;
+                    disconnectAll();
+                }
                 long now = System.nanoTime();
                 if (now - sampleAt >= 1_000_000_000L) {
                     double rate = (status.done - sampleDone) * 1e9 / (now - sampleAt);
@@ -901,6 +981,10 @@ final class FirmwareDownload {
                     sampleDone = status.done;
                 }
             }
+        }
+        if (resplit && !stopped) {
+            resplit = false;
+            throw new Resplit();
         }
         if (stopped) throw new Stopped();
         IOException e = failure.get();

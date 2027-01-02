@@ -94,7 +94,7 @@ internal class AboutPage(a: SettingsActivity) : SettingsPage(a) {
     ) {
         // In the shape that the launcher gives it.
         AndroidView({ ImageView(it).apply { setImageDrawable(a.applicationInfo.loadIcon(a.packageManager)) } }, Modifier.size(84.dp))
-        Text("iDroid", Modifier.padding(top = 8.dp), Type.title)
+        Text("OpenDroid", Modifier.padding(top = 8.dp), Type.title)
         Text(
             a.getString(R.string.settings_version, UpdateCheck.currentVersion(a)), style = Type.subhead,
             color = LocalPalette.current.secondary, align = TextAlign.Center,

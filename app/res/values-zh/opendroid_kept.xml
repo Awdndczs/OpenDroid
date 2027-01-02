@@ -2,7 +2,7 @@
 <resources>
     <string name="camera_wide_detail">下次打开 iPhone 后置相机时使用最广视角。iOS 中的变焦标签保持不变。</string>
     <string name="cellular_status_revoked">已开启，缺少电话权限。点按关闭。</string>
-    <string name="clip_detail">通过 iDroid 助手传递纯文本</string>
+    <string name="clip_detail">通过 OpenDroid 助手传递纯文本</string>
     <string name="crashes_detail">仅在本机查看进程名、信号和次数</string>
     <string name="device_unsupported">这台设备无法运行 iOS。</string>
     <string name="display_next_boot">下次在 iPhone 上启动时生效。</string>
@@ -31,7 +31,7 @@
     <string name="mac_desktop_turn_screen_off_off">镜像期间保持手机屏幕亮起</string>
     <string name="mac_desktop_turn_screen_off_on">镜像期间熄灭手机屏幕 (--turn-screen-off)</string>
     <string name="mic_disabled">已关闭 · 对 iOS 隐藏。相机录像收音在下次重启后生效。</string>
-    <string name="mic_enabled">已开启 · 仅在 iDroid 窗口获得焦点时可用。相机录像收音在下次重启后生效。</string>
+    <string name="mic_enabled">已开启 · 仅在 OpenDroid 窗口获得焦点时可用。相机录像收音在下次重启后生效。</string>
     <string name="mic_revoked">已开启，缺少录音权限。点按关闭。</string>
     <string name="nav_control">控制中心</string>
     <string name="nav_detail">辅助触控、Wi-Fi、定位及客体控制</string>
@@ -62,7 +62,7 @@
     <string name="settings_dynamic_island_detail">由 iOS 自己显示灵动岛，取代 iPhone 14 的刘海，大小随界面大小而定。“有实时活动时显示”只在有实时活动时出现；“始终显示”在空闲时也显示药丸，与 iPhone 一致。下次在 iPhone 上启动时生效。</string>
     <string name="settings_feedback_detail">在 GitHub 上提交：问题报告、提问或建议</string>
     <string name="settings_language_guest_note">客体系统将在下次启动时使用此语言。</string>
-    <string name="settings_language_note">iDroid 界面使用此语言。</string>
+    <string name="settings_language_note">OpenDroid 界面使用此语言。</string>
     <string name="settings_logs_detail">iOS、GPU 和安装过程的日志，打包成 ZIP 文件</string>
     <string name="settings_logs_help">点按“分享日志”会在本机生成 ZIP 文件，再由你选择分享目标。文件中可能包含设备信息、文件名和崩溃报告。公开发布前请检查是否含有个人信息。 ZIP 可能包含上次启动日志的最后 64 KiB。</string>
     <string name="settings_mac_capture_keys_off">已关闭：键盘先交给 Android，系统快捷键由 Android 处理。开启后通过下方的特权桥接，把 Win/Command、Alt-Tab、Ctrl-空格等交给 macOS。</string>
@@ -73,21 +73,21 @@
     <string name="settings_packages_confirm">启用 Irisin？</string>
     <string name="settings_packages_detail">下载并在 /var/jb 下安装 Procursus 命令行工具、dpkg/apt 与 Irisin</string>
     <string name="settings_packages_enable">启用</string>
-    <string name="settings_packages_warning">仅供学习。Irisin 默认关闭。Irisin 和 Procursus 引导环境不属于 iDroid：启用时会从各自项目（github.com/Lakr233 与 apt.procurs.us）下载（约 26 MB），它们按各自的许可证提供，并在下次启动时安装。再次启用会沿用现有环境，不会恢复已卸载的软件包。软件包能运行脚本并修改虚拟设备中的文件，请只安装可信的软件包。\n\n插件注入需单独开启开关并安装注入器。关闭 Irisin 后，已安装的软件包和图标仍会保留。</string>
+    <string name="settings_packages_warning">仅供学习。Irisin 默认关闭。Irisin 和 Procursus 引导环境不属于 OpenDroid：启用时会从各自项目（github.com/Lakr233 与 apt.procurs.us）下载（约 26 MB），它们按各自的许可证提供，并在下次启动时安装。再次启用会沿用现有环境，不会恢复已卸载的软件包。软件包能运行脚本并修改虚拟设备中的文件，请只安装可信的软件包。\n\n插件注入需单独开启开关并安装注入器。关闭 Irisin 后，已安装的软件包和图标仍会保留。</string>
     <string name="settings_pin_screen_off">安卓系统手势在顶部和底部边缘仍然有效</string>
     <string name="settings_pin_screen_on">打开时请求安卓固定屏幕，阻止安卓的回到桌面、最近任务和通知栏下拉手势</string>
     <string name="settings_pip_off">返回安卓桌面时，将 %1$s 放到后台</string>
     <string name="settings_priv_status_off">已关闭 · 标准 Android SDK</string>
-    <string name="settings_privilege_help">可选的增强后端，通过 Shizuku 或 Direct Root 提供免限频 Wi-Fi 扫描与特权 Wi-Fi 状态读取；关闭或未授权时始终回落到标准 Android SDK。在 Mac 上，它还让 iDroid 在前台时把整个物理键盘交给 macOS。</string>
+    <string name="settings_privilege_help">可选的增强后端，通过 Shizuku 或 Direct Root 提供免限频 Wi-Fi 扫描与特权 Wi-Fi 状态读取；关闭或未授权时始终回落到标准 Android SDK。在 Mac 上，它还让 OpenDroid 在前台时把整个物理键盘交给 macOS。</string>
     <string name="settings_right_edge_home_off">右边缘的滑动不触发安卓返回，直接交给 iOS</string>
     <string name="settings_right_edge_home_on">从安卓右边缘向内滑动会回到 iOS 主屏幕，不会传给 iOS</string>
     <string name="settings_serial_default">%1$s（默认）</string>
-    <string name="settings_shutdown_all_detail">停止所有正在运行的 iDroid 系统并关闭应用以释放内存</string>
+    <string name="settings_shutdown_all_detail">停止所有正在运行的 OpenDroid 系统并关闭应用以释放内存</string>
     <string name="settings_status_room_off">画面铺满到顶部边缘；安卓的状态栏下拉可能抢走那里的滑动和点按</string>
     <string name="settings_status_room_on">顶部留出一条给安卓，从 iOS 顶部边缘开始的滑动和点按更不容易被安卓抢走</string>
     <string name="settings_watch_charger_off">戴在手上，使用电池</string>
     <string name="setup_step">第 %1$d 步，共 %2$d 步</string>
-    <string name="welcome_body">iDroid 在这个 App 里运行 iPhone 的系统 iOS。</string>
+    <string name="welcome_body">OpenDroid 在这个 App 里运行 iPhone 的系统 iOS。</string>
     <string name="settings_bootstrap_preparing_slow">还在客体系统里查 Irisin 的最新版本。一直停在这里，说明客体系统自己连不上 GitHub。</string>
     <string name="stage_unpack">解包</string>
 </resources>

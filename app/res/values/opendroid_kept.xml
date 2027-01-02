@@ -32,7 +32,7 @@
     <string name="mac_desktop_turn_screen_off_off">Keeps the phone screen lit during mirroring</string>
     <string name="mac_desktop_turn_screen_off_on">Turns off the phone screen while mirroring (--turn-screen-off)</string>
     <string name="mic_disabled">Off · Hidden from iOS. Camera audio updates on next restart.</string>
-    <string name="mic_enabled">On · Available while iDroid has focus. Camera audio updates on next restart.</string>
+    <string name="mic_enabled">On · Available while OpenDroid has focus. Camera audio updates on next restart.</string>
     <string name="mic_revoked">On, permission missing. Tap to turn off.</string>
     <string name="nav_control">Control Center</string>
     <string name="nav_detail">AssistiveTouch, Wi-Fi, location and guest controls</string>
@@ -63,7 +63,7 @@
     <string name="settings_dynamic_island_detail">iOS shows its own Dynamic Island where the iPhone 14 has its notch, sized to the interface. With Live Activities, the island appears only while one runs; Always also shows its pill when idle, as on an iPhone. Applies at the next iPhone boot.</string>
     <string name="settings_feedback_detail">On GitHub: a bug report, a question or an idea</string>
     <string name="settings_language_guest_note">The guest system uses this language at the next boot.</string>
-    <string name="settings_language_note">The iDroid interface uses this language.</string>
+    <string name="settings_language_note">The OpenDroid interface uses this language.</string>
     <string name="settings_logs_detail">iOS\'s, the GPU\'s and the setup\'s logs, in a ZIP file</string>
     <string name="settings_logs_help">Tap Share logs to create a ZIP file on this device and choose where to share it. The file may contain device details, file names and crash reports. Check for personal information before posting it publicly. The ZIP may include the last 64 KiB of the previous boot log.</string>
     <string name="settings_mac_capture_keys_off">Off: Android sees the keyboard first and keeps its system shortcuts. Turn on to give macOS Win/Command, Alt-Tab, Ctrl-Space and the rest through the privileged bridge below.</string>
@@ -74,21 +74,21 @@
     <string name="settings_packages_confirm">Enable Irisin?</string>
     <string name="settings_packages_detail">Download and install Procursus CLI tools, dpkg/apt, and Irisin under /var/jb</string>
     <string name="settings_packages_enable">Enable</string>
-    <string name="settings_packages_warning">For educational use only. Irisin is off by default. Irisin and the Procursus bootstrap are not part of iDroid: enabling downloads them (about 26 MB) from their projects (github.com/Lakr233 and apt.procurs.us), under their own licenses, and the next boot installs them. Re-enabling uses the existing environment without restoring removed packages. Only install trusted packages. They can run scripts and modify guest files.\n\nTweak injection requires its separate opt-in switch and an installed injector. Turning Irisin off keeps installed packages and icons.</string>
+    <string name="settings_packages_warning">For educational use only. Irisin is off by default. Irisin and the Procursus bootstrap are not part of OpenDroid: enabling downloads them (about 26 MB) from their projects (github.com/Lakr233 and apt.procurs.us), under their own licenses, and the next boot installs them. Re-enabling uses the existing environment without restoring removed packages. Only install trusted packages. They can run scripts and modify guest files.\n\nTweak injection requires its separate opt-in switch and an installed injector. Turning Irisin off keeps installed packages and icons.</string>
     <string name="settings_pin_screen_off">Android system gestures remain active at the top and bottom edges</string>
     <string name="settings_pin_screen_on">Requests Android Screen Pinning when opened, blocking Android Home, Recents, and notification shade swipes</string>
     <string name="settings_pip_off">Send the %1$s to the background when you go Home on Android</string>
     <string name="settings_priv_status_off">Off · Standard Android SDK</string>
-    <string name="settings_privilege_help">Optional backend for unthrottled Wi-Fi scanning and privileged Wi-Fi status queries via Shizuku or Direct Root. Standard Android SDK APIs remain active when turned off or unavailable. On a Mac, it lets iDroid hand the whole physical keyboard to macOS while in front.</string>
+    <string name="settings_privilege_help">Optional backend for unthrottled Wi-Fi scanning and privileged Wi-Fi status queries via Shizuku or Direct Root. Standard Android SDK APIs remain active when turned off or unavailable. On a Mac, it lets OpenDroid hand the whole physical keyboard to macOS while in front.</string>
     <string name="settings_right_edge_home_off">Right-edge swipes are excluded from Android Back and forwarded to iOS</string>
     <string name="settings_right_edge_home_on">Swiping in from Android\'s right edge presses iOS Home instead of reaching iOS</string>
     <string name="settings_serial_default">%1$s (default)</string>
-    <string name="settings_shutdown_all_detail">Stop every running iDroid system and close the app to free its memory</string>
+    <string name="settings_shutdown_all_detail">Stop every running OpenDroid system and close the app to free its memory</string>
     <string name="settings_status_room_off">The picture reaches the top edge; Android\'s status bar swipe can take swipes and taps there</string>
     <string name="settings_status_room_on">A strip at the top is left to Android, so swipes and taps at iOS\'s top edge are less likely to be taken by Android</string>
     <string name="settings_watch_charger_off">On the wrist, running on its battery</string>
     <string name="setup_step">Step %1$d of %2$d</string>
-    <string name="welcome_body">iDroid runs iOS, the operating system for iPhone, inside this app.</string>
+    <string name="welcome_body">OpenDroid runs iOS, the operating system for iPhone, inside this app.</string>
     <string name="settings_bootstrap_preparing_slow">Still looking up the Irisin release inside the system. If this does not move on, the system\'s own network is not reaching GitHub.</string>
     <string name="stage_unpack">Unpacking</string>
 </resources>

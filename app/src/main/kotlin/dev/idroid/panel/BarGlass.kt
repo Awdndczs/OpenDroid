@@ -25,6 +25,19 @@ import com.haooz.softglass.glass.SoftGlassStyle
 import com.haooz.softglass.glass.applySoftGlass
 
 /**
+ * The light every pane of this glass is lit by: from the upper left, 35 degrees above the
+ * horizontal, and a little in front of the screen. The library's own is 60 degrees up
+ * (-0.42, 0.74, -1.15); this one puts the highlight where the reference app has it.
+ */
+private val GlassLight = Triple(-0.819f, 0.574f, -1.15f)
+
+/** The specular, brighter than the library's 0.8: the highlight is meant to read at a glance. */
+private const val GLASS_REFLECT = 1.35f
+private const val GLASS_REFLECT_LIGHTEN = 1.2f
+private const val GLASS_LIGHT = 2.0f
+private const val GLASS_LIGHT_OPPOSITE = 0.9f
+
+/**
  * The bar's glass: the soft level, with the bar's own body colour — the numbers are the ones the
  * reference app took from HyperOS's floating chrome.
  */
@@ -40,6 +53,11 @@ fun rememberBarGlassStyle(dark: Boolean): SoftGlassStyle =
             innerColorMix = 0.1f,
             glassColorMix = 0.04f,
             edgeHighlight = true,
+            lightDirection = GlassLight,
+            lightIntensity = GLASS_LIGHT,
+            lightOppositeIntensity = GLASS_LIGHT_OPPOSITE,
+            reflectionStrength = GLASS_REFLECT,
+            reflectionLighten = GLASS_REFLECT_LIGHTEN,
         )
     }
 
@@ -74,6 +92,11 @@ fun rememberCardGlassStyle(dark: Boolean): SoftGlassStyle =
             innerColorMix = 0.1f,
             glassColorMix = 0.04f,
             edgeHighlight = true,
+            lightDirection = GlassLight,
+            lightIntensity = GLASS_LIGHT,
+            lightOppositeIntensity = GLASS_LIGHT_OPPOSITE,
+            reflectionStrength = GLASS_REFLECT,
+            reflectionLighten = GLASS_REFLECT_LIGHTEN,
         )
     }
 
@@ -130,6 +153,11 @@ fun rememberDialogGlassStyle(dark: Boolean): SoftGlassStyle =
             innerColorMix = 0.12f,
             glassColorMix = 0.06f,
             edgeHighlight = true,
+            lightDirection = GlassLight,
+            lightIntensity = GLASS_LIGHT,
+            lightOppositeIntensity = GLASS_LIGHT_OPPOSITE,
+            reflectionStrength = GLASS_REFLECT,
+            reflectionLighten = GLASS_REFLECT_LIGHTEN,
         )
     }
 
