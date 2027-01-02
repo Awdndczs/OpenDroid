@@ -65,6 +65,7 @@ final class GuestFiles {
                 + device.build + " tree " + (treeInHand != null ? treeInHand.getName() : device.deviceTree())
                 + " panel " + device.panelWidth + "x" + device.panelHeight + "@" + device.panelPpi);
         if (device == Device.MAC) {
+            MicLink.prepare(c, device, root.getParentFile());
             copyCached(c, "assets/audio-mac/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
             copyCached(c, "assets/daemons-mac/", new File(root, "usr/libexec"));
             appCryptex(c, root, device);
@@ -93,7 +94,7 @@ final class GuestFiles {
             registry(c, root);
             return;
         }
-        if (device.iphone()) MicLink.prepare(c, root.getParentFile());
+        if (device.iphone()) MicLink.prepare(c, device, root.getParentFile());
         copyCached(c, "assets/audio/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
         int daemons = copyCached(c, "assets/daemons/", new File(root, "usr/libexec"));
         File daemonBin = new File(root, "usr/libexec/idroid-daemon");
